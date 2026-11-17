@@ -46,12 +46,29 @@ Each result records its `mode`, so a pass in one mode is not a full pass; a rele
 
 The runner builds first, waits for the board (plug it in when asked), flashes, resets, and guides each step with an automatic verdict.
 A scenario runs the hal example first, then offers its idf twin.
-The Heltec V3 and the CrowPanel are both ESP32-S3; `bench.toml` pins each by its MAC, so both can stay attached without `--port`.
+The Heltec V3 and the CrowPanel are both ESP32-S3; a git-ignored `bench.local.toml` pins each by its MAC, so both can stay attached without `--port`.
+The run then says "pinned by bench.local.toml".
 Detection probes every candidate port with espflash, which resets whatever is on it, so pin `--port` while the PPK2 or another board is attached.
+
+## Per-machine board pins
+
+MACs differ on every machine, so they stay out of git (family check B08).
+Copy the template, then add a `mac` key under each board with the MAC `just bench-detect` shows for it:
+
+```shell
+cp bench/bench.local.toml.example bench/bench.local.toml
+just bench-detect
+```
+
+The file may set only `mac`, `usb_id`, `usb_serial` and `baud` on boards that `bench.toml` defines; anything else is a load error.
+A `mac` must have the form `aa:bb:cc:dd:ee:ff`.
+`submit` never sends its values: remote jobs see only `bench.toml`.
+It needs a runner newer than v0.5.0; v0.5.0 ignores the file, so use `RUSTYFARIAN_BENCH=../rustyfarian-bench` until the pin moves.
 
 ## Layout
 
-- `bench.toml` — build/flash commands and the boards (chip, optional MAC).
+- `bench.toml` — build/flash commands and the boards (chip, no MAC).
+- `bench.local.toml` — per-machine board MACs (git-ignored); `bench.local.toml.example` is its template.
 - `<board>/<check>.toml` — one scenario: the examples it runs and the shared steps.
 - `<board>/logs/` — captured serial output per run (git-ignored).
 - `<board>/results.jsonl` — one JSON line per example run (git-ignored: it records board MACs).
