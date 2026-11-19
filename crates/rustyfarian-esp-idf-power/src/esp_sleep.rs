@@ -22,6 +22,12 @@
 //! This prevents floating digital GPIO pins from leaking current during sleep —
 //! one of the most commonly missed power optimisations on real boards.
 //!
+//! ESP-IDF v6.1 builds that function only when `CONFIG_ESP_SLEEP_GPIO_RESET_WORKAROUND`
+//! or `CONFIG_PM_SLP_DISABLE_GPIO` is set; the first is on by default on every chip except
+//! the ESP32 and ESP32-S2.
+//! Where neither is set, `isolate_gpio: true` is a no-op; on the ESP32 that matches
+//! ESP-IDF v5.3.3 in effect, which never enabled the pads' sleep configuration there.
+//!
 //! A [`WakeSource::GpioLevel`] source combined with `isolate_gpio: true` is
 //! refused with `SleepError::IsolationConflict` on every chip, so set
 //! `isolate_gpio: false` when using GPIO wake sources.
@@ -333,6 +339,8 @@ pub struct EspSleepManager {
     /// When `true` (default), calls `esp_sleep_config_gpio_isolate()` just
     /// before entering deep sleep to prevent floating inputs from leaking
     /// current during sleep.
+    /// A no-op where ESP-IDF does not build that function (by default the
+    /// ESP32 and ESP32-S2; see the module docs).
     pub isolate_gpio: bool,
 }
 
@@ -494,14 +502,21 @@ impl WakeArmOps for IdfWakeArmOps<'_> {
     }
 
     fn finish(&mut self) -> Result<(), EspSleepError> {
+        // ESP-IDF builds the isolate call only under one of these Kconfig options
+        // (module docs); referencing it elsewhere fails at link time.
+        #[cfg(any(esp_idf_esp_sleep_gpio_reset_workaround, esp_idf_pm_slp_disable_gpio))]
         if self.manager.isolate_gpio {
             // SAFETY: esp_sleep_config_gpio_isolate isolates all digital GPIO
             // pins to prevent floating inputs from leaking current during sleep.
-            // Returns void in ESP-IDF v5.x. Must be called after wake sources
-            // are configured and before deep sleep entry.
+            // It takes no arguments and returns void. Must be called after wake
+            // sources are configured and before deep sleep entry.
             unsafe {
                 sys::esp_sleep_config_gpio_isolate();
             }
+        }
+        #[cfg(not(any(esp_idf_esp_sleep_gpio_reset_workaround, esp_idf_pm_slp_disable_gpio)))]
+        if self.manager.isolate_gpio {
+            log::debug!("isolate_gpio is a no-op: ESP-IDF does not build esp_sleep_config_gpio_isolate here");
         }
         Ok(())
     }
