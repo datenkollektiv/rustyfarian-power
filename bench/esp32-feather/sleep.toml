@@ -1,4 +1,4 @@
-# Deep sleep on the ESP32, both tiers: GPIO25 EXT1 + 60 s timer, internal pull-down on GPIO25.
+# Deep sleep on the ESP32, both tiers: GPIO4 EXT1 + 60 s timer, internal pull-down on GPIO4.
 # With nothing wired, every wake must be the timer (a floating pin would show as an EXT1 wake).
 # On the hal tier each `try_sleep` first drains UART0-2 through the ESP32-only `status().st_utx_out`
 # path while the console still prints: a misread is `UartBusy`, a too-early idle hangs sleep entry.
@@ -6,14 +6,14 @@ examples = ["hal_esp32_deep_sleep_gpio", "idf_esp32_deep_sleep_gpio"]
 
 [[step]]
 say = "Wait for the first sleep"
-expect = 'Sleeping: GPIO25 AnyHigh'
+expect = 'Sleeping: GPIO4 AnyHigh'
 timeout = 15
 optional = true   # can be printed before the port reopens after reset
 arm = false       # must read the backlog from the reset
 
 [[step]]
 say = "Hands off: two 60 s timer wakes, no UartBusy, no GPIO wake"
-expect = ['Wake cause: Timer', 'Sleeping: GPIO25 AnyHigh', 'Wake cause: Timer', 'Sleeping: GPIO25 AnyHigh']
+expect = ['Wake cause: Timer', 'Sleeping: GPIO4 AnyHigh', 'Wake cause: Timer', 'Sleeping: GPIO4 AnyHigh']
 reject = 'try_sleep failed|UartBusy|Wake cause: Ext1|PANIC|panicked|Guru Meditation|abort\(\)|WDT'
 timeout = 150
 arm = false

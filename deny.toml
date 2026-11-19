@@ -4,10 +4,9 @@ all-features = false
 no-default-features = false
 
 [advisories]
-# No advisory ignores: all known advisories in this dependency graph either
-# have available fixes or do not affect the library's host-testable code.
-# Add entries here only for advisories with no available fix, with a comment
-# explaining the reason and a planned resolution date.
+# Ignore an advisory only when no fixed version exists, by ID, with a comment naming
+# the dependency chain and when to review it (rustyfarian-ci conventions/ci.md).
+# All three entries below are unmaintained crates in build-time chains.
 ignore = [
     # `paste` is unmaintained (RUSTSEC-2024-0436). Pulled in by `rustyfarian-esp-hal-power`
     # via the exact-pinned `esp-hal 1.2.2`, which depends on it directly (and via `riscv`).
@@ -19,6 +18,12 @@ ignore = [
     # parses its build-time YAML config; no safe upgrade is available. Review by 2026-12-31
     # or at the next esp-hal wave.
     "RUSTSEC-2024-0449",
+    # `chrono` is unmaintained (RUSTSEC-2026-0543), all versions, no safe upgrade. Chain:
+    # `rustyfarian-esp-idf-power` -> `esp-idf-hal 0.47` -> `esp-idf-sys 0.38` -> `build-time`
+    # (a build-time proc macro, no runtime use) -> `chrono`. Family rule (rustyfarian-ci
+    # conventions/ci.md): remove once `esp-idf-sys` drops `build-time`; review at the next
+    # esp-idf-sys bump.
+    "RUSTSEC-2026-0543",
 ]
 
 [licenses]

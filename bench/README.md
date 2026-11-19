@@ -17,7 +17,7 @@ A full pass is every scenario of the board in both modes, on both tiers where a 
 
 ## Running a check
 
-From this repo's root; `just bench` runs `rustyfarian-bench` v0.5.0 from GitHub, or from a local checkout if `RUSTYFARIAN_BENCH` points at one:
+From this repo's root; `just bench` runs `rustyfarian-bench` v0.6.0 from GitHub, or from a local checkout if `RUSTYFARIAN_BENCH` points at one:
 
 ```shell
 just bench c3-mini1 retention
@@ -63,7 +63,7 @@ just bench-detect
 The file may set only `mac`, `usb_id`, `usb_serial` and `baud` on boards that `bench.toml` defines; anything else is a load error.
 A `mac` must have the form `aa:bb:cc:dd:ee:ff`.
 `submit` never sends its values: remote jobs see only `bench.toml`.
-It needs a runner newer than v0.5.0; v0.5.0 ignores the file, so use `RUSTYFARIAN_BENCH=../rustyfarian-bench` until the pin moves.
+It needs the runner release after v0.6.0; v0.6.0 ignores the file, so use `RUSTYFARIAN_BENCH=../rustyfarian-bench` until the pin moves.
 
 ## Layout
 

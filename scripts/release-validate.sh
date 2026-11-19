@@ -3,10 +3,13 @@ set -euo pipefail
 # release-validate.sh — pre-flight validation for the crates.io release (no actual publish)
 # Usage: scripts/release-validate.sh
 #   RELEASE_ALLOW_DIRTY=1 scripts/release-validate.sh   # local iteration: skip the clean-tree guard
+#   RELEASE_SKIP_EXAMPLES=1 scripts/release-validate.sh # local iteration: skip the example link step
 #
 # Runs the full release gate: clean-tree guard, version lockstep, `just verify`,
 # package-content checks, a `cargo publish --dry-run` for the host-buildable
-# `stoker` crate, the `cargo deny` policy gate, and an advisory `cargo audit`.
+# `stoker` crate, the `cargo deny` policy gate, an advisory `cargo audit`, and
+# `just build-all-examples`, which links every example on its chip (bug 001:
+# `cargo check` cannot see an SDK function that ESP-IDF declares but does not build).
 # See release-plan.md for the full publication sequence.
 #
 # This repo's default toolchain is the `esp` channel (rust-toolchain.toml), so
@@ -41,13 +44,14 @@ dryrun_log="$(mktemp -t release-dryrun-stoker.XXXXXX)"
 deny_log="$(mktemp -t release-deny.XXXXXX)"
 audit_log="$(mktemp -t release-audit.XXXXXX)"
 meta_log="$(mktemp -t release-metadata.XXXXXX)"
+examples_log="$(mktemp -t release-examples.XXXXXX)"
 
 echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
 echo "Release Validation — lockstep (stoker + esp-idf-power + esp-hal-power)"
 echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
 echo ""
 
-echo "[1/6] Verifying clean working tree (tracked files)..."
+echo "[1/7] Verifying clean working tree (tracked files)..."
 # A release gate validates committed state. Untracked scratch dirs (review-queue/,
 # tmp/) are expected and tolerated — the cargo package/publish commands below run
 # with --allow-dirty solely so those untracked files don't block packaging.
@@ -65,7 +69,7 @@ else
 fi
 echo ""
 
-echo "[2/6] Verifying version consistency..."
+echo "[2/7] Verifying version consistency..."
 # Fail loudly if metadata generation itself fails (manifest error, bad lockfile),
 # rather than swallowing it and reporting a confusing "version not found".
 if ! metadata=$(cargo metadata --format-version 1 2>"$meta_log"); then
@@ -87,7 +91,7 @@ fi
 echo "  OK — all three crates at version $stoker_ver"
 echo ""
 
-echo "[3/6] Running 'just verify'..."
+echo "[3/7] Running 'just verify'..."
 if just verify >"$verify_log" 2>&1; then
     echo "  OK — fmt-check, check, clippy, host tests"
 else
@@ -97,7 +101,7 @@ else
 fi
 echo ""
 
-echo "[4/6] Validating package contents (exact README + dual-license files)..."
+echo "[4/7] Validating package contents (exact README + dual-license files)..."
 for crate in "${CRATES[@]}"; do
     listing=$(cargo package --list -p "$crate" --allow-dirty 2>&1)
     missing=()
@@ -112,7 +116,7 @@ for crate in "${CRATES[@]}"; do
 done
 echo ""
 
-echo "[5/6] cargo publish --dry-run (stoker — host-buildable, full verify)..."
+echo "[5/7] cargo publish --dry-run (stoker — host-buildable, full verify)..."
 if cargo publish --dry-run -p stoker --target "$host_target" --all-features --allow-dirty >"$dryrun_log" 2>&1; then
     echo "  OK — stoker packages and verify-builds"
 else
@@ -123,7 +127,7 @@ fi
 # rustyfarian-esp-idf-power depends on `stoker ^X.Y`. A `cargo publish --dry-run`
 # for it resolves stoker against the crates.io index (the published manifest drops
 # the path), which only succeeds AFTER stoker is published — so a standalone dry-run
-# is not possible here. Its packaging/contents are validated above in [4/6] via
+# is not possible here. Its packaging/contents are validated above in [4/7] via
 # `cargo package --list`; its real publish --dry-run happens as the ordered publish
 # proceeds (publish stoker first, which unblocks it). See release-plan.md.
 echo "  NOTE — rustyfarian-esp-idf-power: full publish --dry-run requires stoker on"
@@ -131,7 +135,7 @@ echo "         crates.io first; validated via package --list above and as part o
 echo "         ordered publish (just release-dry-run-idf, then just release-publish-idf)."
 echo ""
 
-echo "[6/6] Dependency policy (cargo deny, blocking) + advisories (cargo audit, advisory)..."
+echo "[6/7] Dependency policy (cargo deny, blocking) + advisories (cargo audit, advisory)..."
 if just deny >"$deny_log" 2>&1; then
     echo "  OK — cargo deny: licenses, advisories, and bans within deny.toml policy"
 else
@@ -144,6 +148,21 @@ if cargo audit >"$audit_log" 2>&1; then
 else
     echo "  NOTE — cargo audit reported findings (advisory); review $audit_log." >&2
     echo "         The blocking policy gate is cargo deny above (it honours deny.toml)." >&2
+fi
+echo ""
+
+echo "[7/7] Linking every example on its chip (just build-all-examples)..."
+# Skipping the bench must never also skip linking: a release links every example.
+if [ "${RELEASE_SKIP_EXAMPLES:-0}" != "1" ]; then
+    if just build-all-examples >"$examples_log" 2>&1; then
+        echo "  OK — every example of both tiers links"
+    else
+        echo "  FAIL — an example does not build or link; see $examples_log" >&2
+        tail -20 "$examples_log" >&2
+        exit 1
+    fi
+else
+    echo "  WARN — SKIPPED (RELEASE_SKIP_EXAMPLES=1): examples not linked; do not publish from this run" >&2
 fi
 echo ""
 

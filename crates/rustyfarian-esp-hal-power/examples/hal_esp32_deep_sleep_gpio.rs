@@ -1,29 +1,31 @@
-//! ESP32 (WROOM / Feather V2) — PIR Deep-Sleep GPIO Wake Example (esp-hal)
+//! ESP32 (WROOM / Feather V2) — Button-Pin Deep-Sleep GPIO Wake Example (esp-hal)
 //!
-//! Sleeps in deep sleep until an HC-SR501 PIR on GPIO25 reports motion or a timer (60 s) fires,
-//! then logs the reset reason and wake cause and sleeps again.
-//! It exercises `try_sleep`: right after a PIR wake the sensor output is still HIGH for its hold
-//! time, so the first `try_sleep` is rejected and the example retries every 50 ms until the PIR
+//! Sleeps in deep sleep until the wake input on the button pin (GPIO4) goes HIGH or a timer
+//! (60 s) fires, then logs the reset reason and wake cause and sleeps again.
+//! It exercises `try_sleep`: while the input is still HIGH after a wake (a held jumper or
+//! button), `try_sleep` is rejected and the example retries every 50 ms until the input
 //! releases.
 //!
 //! ## Board
 //!
-//! - **Chip:** ESP32 (Xtensa LX6), ESP32-WROOM-32 module or Adafruit ESP32 Feather V2 (GPIO25 is A1).
+//! - **Chip:** ESP32 (Xtensa LX6), ESP32-WROOM-32 module or Adafruit ESP32 Feather V2 (GPIO4 is A5).
 //! - **Console:** the USB-UART bridge on UART0; `esp-println` prints there.
-//! - **Wake pin:** GPIO25 is an RTC pad, so the wake goes through EXT1 and the wake cause is
-//!   `WakeCause::Ext1` with bit 25 set.
+//! - **Wake pin:** GPIO4 is the pogo-set button pin on both boards (rustyfarian-ci
+//!   `conventions/pogo.md`); it is an RTC pad, so the wake goes through EXT1 and the wake cause
+//!   is `WakeCause::Ext1` with bit 4 set.
 //!
 //! ## Wiring
 //!
-//! | Signal      | Connection                                       |
-//! |:------------|:-------------------------------------------------|
-//! | PIR OUT     | GPIO25                                           |
-//! | PIR VCC     | 5V                                               |
-//! | PIR GND     | GND                                              |
-//! | Pull-down   | external 10 kΩ from GPIO25 to GND (recommended)  |
+//! | Signal      | Connection                                                   |
+//! |:------------|:-------------------------------------------------------------|
+//! | Wake input  | GPIO4 (Feather A5): a jumper or button to 3V3, never to 5V   |
+//! | Pull-down   | internal, set by the example; no external resistor           |
 //!
 //! The pull-down is the pull *against* the wake level: the wake level is HIGH, so the pin rests LOW.
-//! The HC-SR501 output swings to about 3.3 V, so no level shifter is needed.
+//! No external pull on GPIO4: a pull-up keeps the default build awake, and a pull-down defeats the `anylow` pull-up.
+//! So ESP32 rigs do not fit the 10 kΩ button-pin pull-up of the pogo convention; its internal pull-up held through sleep on GPIO25 in `esp32-feather/anylow`.
+//! The pogo-set button (a B3F to GND, active-low) wakes the `anylow` variant, not this default build.
+//! A 5 V part such as an HC-SR501 PIR belongs on the 5V pogo (GPIO25), which this example does not arm.
 //!
 //! ## Run
 //!
@@ -35,15 +37,15 @@
 //!
 //! ```text
 //! Reset reason: DeepSleep
-//! Wake cause: Ext1 — fired pins: 0x2000000, GPIO25 fired: true
-//! GPIO25 level before sleep: High
+//! Wake cause: Ext1 — fired pins: 0x10, GPIO4 fired: true
+//! GPIO4 level before sleep: High
 //! RTC rtc_us=<n>
-//! Sleeping: GPIO25 AnyHigh + 60000 ms timer
+//! Sleeping: GPIO4 AnyHigh + 60000 ms timer
 //! RTC rtc_us=<n>
 //! try_sleep rejected (first): <error>, kind=Rejected
 //! ```
 //!
-//! When the PIR releases, `try_sleep` succeeds and the chip sleeps again.
+//! When the input releases, `try_sleep` succeeds and the chip sleeps again.
 //! After a power-on the first lines read `Reset reason: PowerOn` and `Wake cause: PowerOn`.
 //! `RTC rtc_us` is [`EspHalRtcClock`]: it restarts at a power-on and keeps counting through deep
 //! sleep, so after a timer wake the first value minus the last value before sleeping is the slept
@@ -56,9 +58,9 @@
 //!
 //! | `BENCH_VARIANT` | Wake                        | Pull | Expected                                         |
 //! |:----------------|:----------------------------|:-----|:-------------------------------------------------|
-//! | unset           | GPIO25 `AnyHigh`            | down | as above                                         |
-//! | `anylow`        | GPIO25 `AnyLow`             | up   | GPIO25 to GND wakes with `Ext1` bit 25           |
-//! | `anylow-multi`  | GPIO25 + GPIO26 `AnyLow`    | up   | `try_sleep failed: … kind=Unsupported`, then a timer-only sleep |
+//! | unset           | GPIO4 `AnyHigh`             | down | as above                                         |
+//! | `anylow`        | GPIO4 `AnyLow`              | up   | GPIO4 to GND wakes with `Ext1` bit 4             |
+//! | `anylow-multi`  | GPIO4 + GPIO26 `AnyLow`     | up   | `try_sleep failed: … kind=Unsupported`, then a timer-only sleep |
 
 #![no_std]
 #![no_main]
@@ -77,8 +79,8 @@ use rustyfarian_esp_hal_power::{
     WakeSource,
 };
 
-/// PIR output pin; bit position in the wake mask.
-const PIR_PIN: u8 = 25;
+/// Wake input pin (the pogo-set button pin); bit position in the wake mask.
+const WAKE_PIN: u8 = 4;
 
 /// Timer fallback in ms.
 const TIMER_MS: u64 = 60_000;
@@ -95,11 +97,11 @@ const SECOND_PIN: u8 = 26;
 /// Wake configuration chosen at build time by `BENCH_VARIANT` (`just bench-build NAME--VARIANT`).
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Variant {
-    /// Unset: GPIO25 `AnyHigh` with a pull-down (the default).
+    /// Unset: GPIO4 `AnyHigh` with a pull-down (the default).
     High,
-    /// `anylow`: GPIO25 `AnyLow` with a pull-up.
+    /// `anylow`: GPIO4 `AnyLow` with a pull-up.
     Low,
-    /// `anylow-multi`: GPIO25 + GPIO26 `AnyLow`; `try_sleep` must refuse it (`AnyLowMultiplePins`).
+    /// `anylow-multi`: GPIO4 + GPIO26 `AnyLow`; `try_sleep` must refuse it (`AnyLowMultiplePins`).
     LowMulti,
 }
 
@@ -119,14 +121,14 @@ const WAKE_LOW: bool = !matches!(VARIANT, Variant::High);
 /// Arm GPIO26 as a second wake pin.
 const MULTI: bool = matches!(VARIANT, Variant::LowMulti);
 /// Wake pins as printed in the `Sleeping:` line.
-const PINS_LABEL: &str = if MULTI { "GPIO25+GPIO26" } else { "GPIO25" };
+const PINS_LABEL: &str = if MULTI { "GPIO4+GPIO26" } else { "GPIO4" };
 /// Wake level as printed in the `Sleeping:` line.
 const LEVEL_LABEL: &str = if WAKE_LOW { "AnyLow" } else { "AnyHigh" };
 /// EXT1 pin mask of the build.
 const PIN_MASK: u64 = if MULTI {
-    (1 << PIR_PIN) | (1 << SECOND_PIN)
+    (1 << WAKE_PIN) | (1 << SECOND_PIN)
 } else {
-    1 << PIR_PIN
+    1 << WAKE_PIN
 };
 
 /// Prints the message and restarts: unattended hardware must recover, not hang.
@@ -144,12 +146,12 @@ fn main() -> ! {
 
     // The pull against the wake level; the drivers live until the chip sleeps or restarts.
     let pull = if WAKE_LOW { Pull::Up } else { Pull::Down };
-    let mut pir = Input::new(peripherals.GPIO25, InputConfig::default().with_pull(pull));
+    let mut wake = Input::new(peripherals.GPIO4, InputConfig::default().with_pull(pull));
     let mut second =
         MULTI.then(|| Input::new(peripherals.GPIO26, InputConfig::default().with_pull(pull)));
 
     // Capture the wake cause first (ADR-001): a rejected sleep attempt overwrites the wake record.
-    let wake_cause = EspHalWakeCauseSource::capture(&[&pir]).last_wake_cause();
+    let wake_cause = EspHalWakeCauseSource::capture(&[&wake]).last_wake_cause();
     println!(
         "Reset reason: {:?}",
         EspHalResetReasonSource.last_reset_reason()
@@ -158,12 +160,12 @@ fn main() -> ! {
         WakeCause::Ext1(m) => println!(
             "Wake cause: Ext1 — fired pins: 0x{:x}, GPIO{} fired: {}",
             m.0,
-            PIR_PIN,
-            m.contains_pin(PIR_PIN)
+            WAKE_PIN,
+            m.contains_pin(WAKE_PIN)
         ),
         other => println!("Wake cause: {:?}", other),
     }
-    println!("GPIO{} level before sleep: {:?}", PIR_PIN, pir.level());
+    println!("GPIO{} level before sleep: {:?}", WAKE_PIN, wake.level());
     if let Some(p2) = &second {
         println!("GPIO{} level before sleep: {:?}", SECOND_PIN, p2.level());
     }
@@ -197,9 +199,9 @@ fn main() -> ! {
         // On success the chip is asleep and this call does not return.
         let res = match second.as_mut() {
             Some(p2) => manager
-                .bind_wake_pins(&mut [&mut pir, p2])
+                .bind_wake_pins(&mut [&mut wake, p2])
                 .try_sleep(&sources),
-            None => manager.bind_wake_pins(&mut [&mut pir]).try_sleep(&sources),
+            None => manager.bind_wake_pins(&mut [&mut wake]).try_sleep(&sources),
         };
         match res {
             // Only reachable if the platform returned without sleeping.

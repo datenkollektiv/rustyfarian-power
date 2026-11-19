@@ -117,8 +117,8 @@ jobs:
         uses: extractions/setup-just@v4
       - name: Link the S3 examples (ESP-IDF tier)
         run: just ci-s3
-  # ESP32: compile-only (no link build, hardware deferred). The original ESP32
-  # link builds are skipped for now; this keeps the ESP-IDF tier's `cargo check` for it.
+  # ESP32: checks, then links the deep-sleep and battery examples via `just ci-esp32`;
+  # `cargo check` alone missed bug 001 (a symbol ESP-IDF v6.1 does not build on the ESP32).
   # Its own job: the xtensa-esp32-espidf ESP-IDF build is separate from the S3 one.
   esp32:
     runs-on: ubuntu-latest
@@ -144,5 +144,5 @@ jobs:
           key: idf-${{ env.XTENSA_VERSION }}-${{ env.ESP_IDF_VERSION }}-${{ hashFiles('.cargo/config.toml') }}
       - name: Setup just
         uses: extractions/setup-just@v4
-      - name: ESP32 (ESP-IDF tier) - compile-only (no link build, hardware deferred)
+      - name: Check and link the ESP32 examples (ESP-IDF tier)
         run: just ci-esp32

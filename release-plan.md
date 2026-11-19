@@ -22,6 +22,7 @@ Non-negotiables — every release must satisfy these, whatever the recipes happe
 - **All three crates move in lockstep** at the same `[workspace.package].version`.
 - **Each published crate ships `README.md` + `LICENSE-MIT` + `LICENSE-APACHE`** in its tarball.
 - **The release branch carries the final `CHANGELOG.md` cut** (`[Unreleased]` → `[X.Y.Z]`) before publishing and tagging.
+- **Every example links on every chip** (`just build-all-examples`), also when the bench is skipped — `cargo check` cannot see an SDK function that ESP-IDF declares but does not build (bug 001 shipped in 0.4.0 that way).
 
 ## 1. Prepare
 
@@ -30,14 +31,16 @@ Non-negotiables — every release must satisfy these, whatever the recipes happe
 - On a minor bump, also bump the `stoker` entry in `[workspace.dependencies]` to `version = "X.Y"`.
 - Move `CHANGELOG.md` `[Unreleased]` → `[X.Y.Z] - <date>` (leave an empty `[Unreleased]`).
 - Commit on `main`; working tree clean (untracked `review-queue/`, `tmp/`, `.envrc` are fine).
+- After an `ESP_IDF_VERSION` (or esp-hal) change since the last release, run `just build-all-examples` early: a function can stay declared in the headers and stop being built under a Kconfig option, and only a link shows it.
 
 ## 2. Pre-flight (non-destructive)
 
 ```shell
 just release-publish-validate
 ```
-Runs, in order: clean-tracked-tree guard, version lockstep, `just verify`, package contents (README + dual licenses per crate), `stoker` dry-run, blocking `cargo deny`, advisory `cargo audit`.
-Also recommended: `just check-all` (ESP32-S3) + `just check-esp32` (Feather V2) + `just check-c3` + `just check-hal` + one `just build-example <name>` per chip.
+Runs, in order: clean-tracked-tree guard, version lockstep, `just verify`, package contents (README + dual licenses per crate), `stoker` dry-run, blocking `cargo deny`, advisory `cargo audit`, and `just build-all-examples` (every example of both tiers linked on its chip; slow when cold).
+`RELEASE_SKIP_EXAMPLES=1` skips the link step for local iteration only, with a WARN; never publish from such a run.
+Also recommended: `just check-all` (ESP32-S3) + `just check-esp32` (Feather V2) + `just check-c3` + `just check-c6` + `just check-hal`.
 
 The tier crates get only `cargo package --list` here — their full dry-runs need `stoker` live first (Stages 2 and 4).
 
