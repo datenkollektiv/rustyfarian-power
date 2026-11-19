@@ -45,6 +45,10 @@ fn main() {
     // esp-idf-sys relays CONFIG_FREERTOS_PORTMUX_DEBUG as this cfg; `esp_critical_section.rs`
     // adds the debug fields of `portMUX_TYPE` under it.
     println!("cargo:rustc-check-cfg=cfg(esp_idf_freertos_portmux_debug)");
+    // Relayed Kconfig options: ESP-IDF v6.1 builds `esp_sleep_config_gpio_isolate` only when
+    // either is set (off by default on the ESP32 and ESP32-S2), so `esp_sleep.rs` gates the call.
+    println!("cargo:rustc-check-cfg=cfg(esp_idf_esp_sleep_gpio_reset_workaround)");
+    println!("cargo:rustc-check-cfg=cfg(esp_idf_pm_slp_disable_gpio)");
 
     let target = std::env::var("TARGET").unwrap_or_default();
     match target.as_str() {

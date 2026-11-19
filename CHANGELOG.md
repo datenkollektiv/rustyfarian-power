@@ -9,6 +9,9 @@ Starting with 0.1.0 this project follows [Semantic Versioning](https://semver.or
 
 ## [Unreleased]
 
+### Fixed
+- ESP32: IDF firmware with `EspSleepManager` links again on ESP-IDF v6.1 (0.4.0 failed with an undefined `esp_sleep_config_gpio_isolate`); `isolate_gpio` is a no-op where ESP-IDF does not build that function (by default the ESP32 and ESP32-S2).
+
 ## [0.4.0] - 2026-11-16
 
 The crates move to ESP-IDF v6.1: `rustyfarian-esp-idf-power` requires ESP-IDF v6.0 or newer, while `stoker` and `rustyfarian-esp-hal-power` change in docs only.
