@@ -36,9 +36,9 @@ hal_dir := if shell('scripts/ramdisk-mounted.sh "$1"', ramdisk) == "true" { ramd
 
 # Guided bench runner: a local rustyfarian-bench checkout if RUSTYFARIAN_BENCH points at one,
 # otherwise the pinned release from GitHub.
-# TODO: bump the pin to the first release that reads bench/bench.local.toml; v0.5.0 ignores it (no MAC pins).
+# TODO: bump the pin to the first release that reads bench/bench.local.toml; v0.6.0 ignores it (no MAC pins).
 bench_dir := env("RUSTYFARIAN_BENCH", "")
-bench := if bench_dir != "" { 'uv run --project "' + bench_dir + '" rustyfarian-bench' } else { "uvx --from git+https://github.com/datenkollektiv/rustyfarian-bench@v0.5.0 rustyfarian-bench" }
+bench := if bench_dir != "" { 'uv run --project "' + bench_dir + '" rustyfarian-bench' } else { "uvx --from git+https://github.com/datenkollektiv/rustyfarian-bench@v0.6.0 rustyfarian-bench" }
 
 # act: a local rustyfarian-ci checkout if RUSTYFARIAN_CI points at one, otherwise the pushed @v1.
 ci_dir := env("RUSTYFARIAN_CI", "")
@@ -103,6 +103,20 @@ build-all:
 # build a named example without flashing — chip inferred from idf_{chip}_{name} prefix
 build-example example:
     CARGO_TARGET_DIR="{{ idf_dir }}" scripts/build-example.sh "{{ example }}" "{{ idf_dir }}"
+
+# build and link every example of both tiers on its chip, without flashing (release gate; slow when cold)
+build-all-examples:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    # `cargo check` cannot see a declared-but-unbuilt SDK function (bug 001); only a link can
+    for f in crates/rustyfarian-esp-idf-power/examples/*.rs crates/rustyfarian-esp-hal-power/examples/*.rs; do
+        name="$(basename "$f" .rs)"
+        echo "── $name"
+        case "$name" in
+            hal_c3_sleep_bench) BENCH_CASE=H1 just build-example-hal-c3 "$name" esp32c3,unstable,examples,bench ;;
+            *) just bench-build "$name" ;;
+        esac
+    done
 
 # build and flash a named example — chip inferred from idf_{chip}_{name} prefix
 flash example:
@@ -366,7 +380,7 @@ act job="":
 # One aggregate recipe per CI job (.github/workflows/rust.yml, cross-target-esp-hal.yml), so CI and a
 # local run execute the same steps. Provider failures are link-time facts (ADR-003
 # point 5), so these link the representative firmware per tier and chip, which
-# `cargo check` cannot do. The original ESP32 is compile-only: no link builds.
+# `cargo check` cannot do; every chip and tier links at least one example.
 
 # CI: ESP-IDF tier on the C3: check, then link both C3 examples (requires espup)
 ci-c3: check-c3 (build-example "idf_c3_deep_sleep_gpio") (build-example "idf_c3_rtc_retention")
@@ -377,8 +391,8 @@ ci-c6: check-c6 (build-example "idf_c6_deep_sleep_gpio") (build-example "idf_c6_
 # CI: ESP-IDF tier on the S3: link all three S3 examples (requires espup)
 ci-s3: (build-example "idf_s3_rtc_retention") (build-example "idf_s3_deep_sleep_gpio") (build-example "idf_s3_power_rail_gate")
 
-# CI: ESP-IDF tier on the original ESP32, compile-only (no link build, hardware deferred; requires espup)
-ci-esp32: check-esp32
+# CI: ESP-IDF tier on the original ESP32: check, then link the deep-sleep and battery examples (requires espup)
+ci-esp32: check-esp32 (build-example "idf_esp32_deep_sleep_gpio") (build-example "idf_esp32_battery")
 
 # CI: esp-hal tier: check all four chips, then link the C3, C6, ESP32 and S3 examples plus one bench case (esp toolchain, no espup)
 ci-hal: check-hal (build-example-hal-c3 "hal_c3_deep_sleep_gpio") (build-example-hal-c3 "hal_c3_rtc_retention") (build-example-hal-s3 "hal_s3_deep_sleep_gpio") (build-example-hal-s3 "hal_s3_power_rail_gate") (build-example-hal-s3 "hal_s3_battery") (build-example-hal-esp32 "hal_esp32_battery") (build-example-hal-esp32 "hal_esp32_deep_sleep_gpio") (build-example-hal-c6 "hal_c6_deep_sleep_gpio")
@@ -420,7 +434,7 @@ release-help:
     @echo "  6. just release-publish-hal        # Stage 5: publish esp-hal crate"
     @echo "  7. git tag -a v<version> && git push --tags, then cut the GitHub release"
 
-# pre-flight release validation (clean-tree guard, version lockstep, verify, package contents, stoker dry-run, deny, audit) — see release-plan.md
+# pre-flight release validation (clean-tree guard, version lockstep, verify, package contents, stoker dry-run, deny, audit, example links) — see release-plan.md
 release-publish-validate:
     scripts/release-validate.sh
 

@@ -1,4 +1,4 @@
-# Multi-pin AnyLow (GPIO25 + GPIO26, Feather V2 pins A1 + A0) on the ESP32, both tiers (bench variant `anylow-multi`).
+# Multi-pin AnyLow (GPIO4 + GPIO26, Feather V2 pins A5 + A0) on the ESP32, both tiers (bench variant `anylow-multi`).
 # The ESP32 cannot wake on any of several low pins, so `try_sleep` must refuse the request as
 # `AnyLowMultiplePins` (kind `Unsupported`) before arming; the example then falls back to a timer-only sleep.
 # No wiring: the refusal is a validation result.
@@ -6,7 +6,7 @@ examples = ["hal_esp32_deep_sleep_gpio--anylow-multi", "idf_esp32_deep_sleep_gpi
 
 [[step]]
 say = "Wait for the refusal right after the reset"
-expect = ['Sleeping: GPIO25\+GPIO26 AnyLow', 'try_sleep failed: .*kind=Unsupported']
+expect = ['Sleeping: GPIO4\+GPIO26 AnyLow', 'try_sleep failed: .*kind=Unsupported']
 reject = 'try_sleep rejected|timer-only sleep failed|PANIC|panicked|Guru Meditation|abort\(\)|WDT'
 timeout = 20
 arm = false       # must read the backlog from the reset
