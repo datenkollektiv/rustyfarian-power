@@ -19,6 +19,11 @@ memory/
 .envrc
 __pycache__/
 
+# secrets (SOPS + age): shared-secrets/ is SOPS-encrypted but stays local, because this repository is public;
+# so does the SOPS config
+shared-secrets/
+.sops.yaml
+
 # bench run artefacts (rustyfarian-bench): per-run serial logs and results (results record board MACs)
 bench/*/logs/
 bench/*/results.jsonl

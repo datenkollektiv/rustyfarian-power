@@ -49,6 +49,9 @@ features=$(awk -v ex="$example" '
 
 printf 'Building %s for %s%s...\n' "$example" "$target" "${features:+ with features $features}"
 export CARGO_TARGET_DIR="$idf_dir"
+# rustyfarian-cli sets ESP_IDF_SYS_ROOT_CRATE, which esp-idf-sys tracks; setting the same value here
+# keeps script and CLI builds sharing one up-to-date esp-idf-sys build instead of rerunning it on every switch.
+export ESP_IDF_SYS_ROOT_CRATE="rustyfarian-esp-idf-power"
 MCU="$mcu" cargo build --release \
     ${features:+--features "$features"} \
     --target "$target" \

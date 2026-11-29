@@ -152,6 +152,7 @@ just run-hal-s3 hal_s3_deep_sleep_gpio
 
 This project cross-compiles for the `xtensa-esp32s3-espidf` target using Espressif's custom Rust toolchain (`esp` channel).
 See `rust-toolchain.toml` for toolchain configuration.
+On macOS the justfile also needs `rustyfarian-cli` for flashing, monitoring, the bench and the RAM disk; install the pinned release with `cargo install --git https://github.com/datenkollektiv/rustyfarian-cli --tag v0.1.0 --locked`, or point `RUSTYFARIAN_CLI` at a binary.
 
 First-time setup:
 

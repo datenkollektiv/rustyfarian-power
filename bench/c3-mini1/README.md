@@ -25,5 +25,5 @@ just bench c3-mini1
 
 ## Open
 
-- SuperMini: espflash's reset parks it in download mode (`docs/project-lore.md` → Bench tooling — ESP32-C3 SuperMini), so it needs a UART adapter and a manual power cycle.
+- SuperMini: its console is USB-Serial-JTAG, so it has its own board and the `usb` variant of the retention check, [../c3-supermini/](../c3-supermini/).
 - Retention across restart, panic and watchdog resets needs `C3_RET_ACTION`, which the runner cannot set.
