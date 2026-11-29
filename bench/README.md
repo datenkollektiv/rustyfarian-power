@@ -2,12 +2,13 @@
 
 Guided, rerunnable hardware checks for both power tiers ([ADR-005](../docs/adr/005-adopt-rustyfarian-bench.md)).
 The runner is [`rustyfarian-bench`](https://github.com/datenkollektiv/rustyfarian-bench) (Python + uv).
-It needs `uv`, `espflash` and the ESP-RS toolchain (`espup`); `bench-build` and `bench-flash` put the Xtensa linker on `PATH` themselves, so no `source ~/export-esp.sh` is needed.
+It needs `uv`, `espflash`, the ESP-RS toolchain (`espup`) and `rustyfarian-cli` (`cargo install --git https://github.com/datenkollektiv/rustyfarian-cli --tag v0.1.0 --locked`), which runs `bench-list`, `bench-build` and `bench-flash` and finds the Xtensa linker itself, so no `source ~/export-esp.sh` is needed.
 The per-board READMEs are the record of what is tested on hardware: one row per scenario, with what a pass proves.
 
 | Board                                  | Directory                        | Last full pass |
 |:---------------------------------------|:---------------------------------|:---------------|
 | ESP32-C3-DevKitM-1 (ESP32-C3-MINI-1)   | [c3-mini1/](c3-mini1/)           | 2026-11-08     |
+| ESP32-C3 SuperMini (remote bench)      | [c3-supermini/](c3-supermini/)   | 2026-11-30 (remote, unattended) |
 | Heltec WiFi LoRa 32 V3 (S3)            | [s3-heltec/](s3-heltec/)         | 2026-11-10     |
 | Adafruit ESP32 Feather V2              | [esp32-feather/](esp32-feather/) | 2026-11-10     |
 | CrowPanel 1.28" HMI (S3)               | [s3/](s3/)                       | 2026-11-10     |
@@ -17,7 +18,7 @@ A full pass is every scenario of the board in both modes, on both tiers where a 
 
 ## Running a check
 
-From this repo's root; `just bench` runs `rustyfarian-bench` v0.6.0 from GitHub, or from a local checkout if `RUSTYFARIAN_BENCH` points at one:
+From this repo's root; `just bench` and `just bench-detect` run `rustyfarian-bench` v0.6.0 from GitHub, or from a local checkout if `RUSTYFARIAN_BENCH` points at one, while `just bench-list` runs `rustyfarian-cli` (same output):
 
 ```shell
 just bench c3-mini1 retention
@@ -65,18 +66,46 @@ A `mac` must have the form `aa:bb:cc:dd:ee:ff`.
 `submit` never sends its values: remote jobs see only `bench.toml`.
 It needs the runner release after v0.6.0; v0.6.0 ignores the file, so use `RUSTYFARIAN_BENCH=../rustyfarian-bench` until the pin moves.
 
+## Remote bench
+
+`just bench-submit BOARD EXAMPLE` builds here, writes the merged image (`just bench-image`), uploads it with the scenario to a bench host's `rustyfarian-bench serve`, waits, and exits with the verdict (rustyfarian-cli `submit --wait`).
+```shell
+just bench-submit c3-supermini hal_c3_rtc_retention--usb
+just bench-submit c3-supermini idf_c3_rtc_retention--usb
+```
+
+The remote host's ESP32-C3 is a SuperMini with a USB-Serial-JTAG console, so its checks are the [c3-supermini/](c3-supermini/) ones; the `c3-mini1` checks expect a UART bridge and lose the line after each wake there.
+
+The settings come from the environment first, otherwise from `shared-secrets/secrets.env`, a SOPS-encrypted dotenv decrypted in memory only (`scripts/bench-remote-env.sh`, as in rustyfarian-network):
+
+| Key                        | Required | Meaning                                              |
+|:---------------------------|:---------|:-----------------------------------------------------|
+| `RUSTYFARIAN_BENCH_URL`    | yes      | Bench host, e.g. `https://bench.example.net:8443`    |
+| `RUSTYFARIAN_BENCH_TOKEN`  | yes      | Bearer token                                         |
+| `RUSTYFARIAN_BENCH_CA_B64` | no       | Base64 of the bench's private CA certificate (PEM)   |
+
+- An exported `RUSTYFARIAN_BENCH_CA` (a PEM file path) wins over `RUSTYFARIAN_BENCH_CA_B64`.
+- The secrets file is decrypted only when the URL or the token is missing; with both exported, also export the CA if the bench needs one.
+- `shared-secrets/` and `.sops.yaml` are git-ignored, because this repository is public; each contributor sets them up once (age key via `SOPS_AGE_KEY_FILE`, a `.sops.yaml` rule for `shared-secrets/*.env`), then runs `just secrets-edit`.
+- `--check NAME`, `--no-build` and `--image PATH` pass through.
+- `https://` trusts only the certificate in `RUSTYFARIAN_BENCH_CA`; a token goes over plain `http://` only to loopback.
+- Exit codes: 0 pass, 3 unverified or incomplete, 1 build failure or another verdict, 2 config error, refused scenario or unreachable host, 130 Ctrl-C (the job keeps running).
+- The remote run is unattended: only the steps without a `confirm` or `attended = true` run, so its verdict is never a full pass.
+- `esp32-feather/ext1-wake`, `s3/touch-wake` and `s3-heltec/rail-gate-ve` have no unattended step and are refused before the build.
+- The host picks a board by chip only (`bench.local.toml` is never sent), so it must not have the Heltec V3 and the CrowPanel attached together.
+
 ## Layout
 
-- `bench.toml` — build/flash commands and the boards (chip, no MAC).
+- `bench.toml` — build/flash/image commands and the boards (chip, no MAC).
 - `bench.local.toml` — per-machine board MACs (git-ignored); `bench.local.toml.example` is its template.
 - `<board>/<check>.toml` — one scenario: the examples it runs and the shared steps.
 - `<board>/logs/` — captured serial output per run (git-ignored).
 - `<board>/results.jsonl` — one JSON line per example run (git-ignored: it records board MACs).
 
-The commands call `just bench-build NAME` and `just bench-flash NAME PORT`.
-They dispatch on the name: `idf_*` through `build-example` / `flash`, `hal_<chip>_*` through `build-example-hal-<chip>` / `flash-hal-<chip>`.
+The commands call `just bench-build NAME`, `just bench-flash NAME PORT` and `just bench-image NAME OUTPUT`.
+They dispatch on the name: `idf_*` through rustyfarian-cli with the IDF target dir, `hal_<chip>_*` as a release `-Zbuild-std` build; `bench-flash` goes through `flash` / `flash-hal-<chip>`.
 Scenarios use the default build of each example, or a **bench variant**.
-`NAME--VARIANT` in a scenario's `examples` makes `bench-build` and `bench-flash` build and flash NAME with `BENCH_VARIANT=VARIANT`.
+`NAME--VARIANT` in a scenario's `examples` makes `bench-build`, `bench-flash` and `bench-image` build NAME with `BENCH_VARIANT=VARIANT`.
 Examples that support variants read it at build time and fail the build on an unknown value; results and logs keep the full `NAME--VARIANT`.
 The older per-example switches (`C3_SLEEP_TIMER_MS`, `C3_RET_ACTION`, …) do not reach the runner until an example maps them to a variant.
 

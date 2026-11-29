@@ -2,15 +2,23 @@
 # Scenarios live in bench/<board>/*.toml; see bench/README.md.
 # `bench-build` / `bench-flash` dispatch on the name: `idf_*` through the ESP-IDF recipes,
 # `hal_<chip>_*` through the esp-hal recipe for that chip.
+# `bench-image` writes the merged flash image that `just bench-submit` uploads to a remote bench host.
 
 [commands]
 build = ["just", "bench-build", "{example}"]
 flash = ["just", "bench-flash", "{example}", "{port}"]
+image = ["just", "bench-image", "{example}", "{image}"]
 
 [boards.c3-mini1]
 chip = "esp32c3"
 name = "ESP32-C3-DevKitM-1 (ESP32-C3-MINI-1), UART bridge, HC-SR501 PIR on GPIO4"
 checks = ["retention"]   # first; needs no wiring
+
+[boards.c3-supermini]
+chip = "esp32c3"
+name = "ESP32-C3 SuperMini (USB-Serial-JTAG console only)"
+# the DevKitM-1 is an ESP32-C3 too; with both attached, a mac pinned in bench/bench.local.toml picks this board
+checks = ["retention"]   # the remote bench host's C3
 
 [boards.s3-heltec]
 chip = "esp32s3"

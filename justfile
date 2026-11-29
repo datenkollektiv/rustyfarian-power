@@ -10,35 +10,52 @@
 #
 # Run `just setup-toolchain` for first-time setup.
 
-host_target := `scripts/host-target.sh`
+# rustyfarian-cli: required on macOS, where it answers the host target and the RAM-disk check below.
+# It also runs flash, run, monitor, flash-hal-*, run-hal-*, ramdisk and the bench recipes (bench-list,
+# bench-build, bench-flash, bench-image, bench-submit). Install the pinned release
+# (ADR-006 there) with `cargo install --git https://github.com/datenkollektiv/rustyfarian-cli --tag v0.1.0 --locked`,
+# or point RUSTYFARIAN_CLI at a binary.
+# Other hosts (Linux CI, act) need no CLI for the check/build/CI recipes: they use scripts/host-target.sh
+# and never a RAM disk.
+cli := env("RUSTYFARIAN_CLI", "rustyfarian-cli")
+
+host_target := if os() == "macos" { shell('"$1" host target', require(cli)) } else { `scripts/host-target.sh` }
 # host-side recipes target only the pure `stoker` crate; the ESP-IDF crate
 # cannot compile on the host (esp-idf-sys needs the Xtensa/ESP-IDF toolchain).
-host_flags  := "-p stoker --target " + host_target
-doc_flags   := "-p stoker --target " + host_target + " --no-deps"
+host_flags := "-p stoker --target " + host_target
+doc_flags := "-p stoker --target " + host_target + " --no-deps"
 esp32s3_target := "xtensa-esp32s3-espidf"
-esp32_target   := "xtensa-esp32-espidf"
-c3_target      := "riscv32imc-esp-espidf"
-c6_target      := "riscv32imac-esp-espidf"
-hal_crate        := "-p rustyfarian-esp-hal-power"
-hal_c3_target    := "riscv32imc-unknown-none-elf"
-hal_c6_target    := "riscv32imac-unknown-none-elf"
+esp32_target := "xtensa-esp32-espidf"
+c3_target := "riscv32imc-esp-espidf"
+c6_target := "riscv32imac-esp-espidf"
+hal_crate := "-p rustyfarian-esp-hal-power"
+hal_c3_target := "riscv32imc-unknown-none-elf"
+hal_c6_target := "riscv32imac-unknown-none-elf"
 hal_esp32_target := "xtensa-esp32-none-elf"
-hal_s3_target    := "xtensa-esp32s3-none-elf"
+hal_s3_target := "xtensa-esp32s3-none-elf"
 # The esp-hal tier is no_std: `-Zbuild-std=core,alloc` on the command line overrides the
 # workspace `[unstable] build-std = ["std", "panic_abort"]` in .cargo/config.toml, which
 # cannot build for *-none-elf targets (fails in gimli).
 hal_std := "-Zbuild-std=core,alloc"
 
 ramdisk := "/Volumes/RustBuilds"
-idf_dir := if shell('scripts/ramdisk-mounted.sh "$1"', ramdisk) == "true" { ramdisk + "/targets/idf/" + file_name(justfile_directory()) } else { "target/idf" }
+# `host ramdisk mounted` answers by exit code only and always checks /Volumes/RustBuilds
+ramdisk_mounted := if os() == "macos" { shell('"$1" host ramdisk mounted && echo true || echo false', require(cli)) } else { "false" }
+idf_dir := if ramdisk_mounted == "true" { ramdisk + "/targets/idf/" + file_name(justfile_directory()) } else { "target/idf" }
 # bare-metal builds use a separate target dir so they do not thrash the IDF cache
-hal_dir := if shell('scripts/ramdisk-mounted.sh "$1"', ramdisk) == "true" { ramdisk + "/targets/hal/" + file_name(justfile_directory()) } else { "target/hal" }
+hal_dir := if ramdisk_mounted == "true" { ramdisk + "/targets/hal/" + file_name(justfile_directory()) } else { "target/hal" }
+# rustyfarian-cli build flags of every hal_* example (flash, flash-hal-*, bench-build, bench-image): release, no_std build-std
+hal_cli_flags := "--release --build-std core,alloc --target-dir " + hal_dir
 
 # Guided bench runner: a local rustyfarian-bench checkout if RUSTYFARIAN_BENCH points at one,
 # otherwise the pinned release from GitHub.
 # TODO: bump the pin to the first release that reads bench/bench.local.toml; v0.6.0 ignores it (no MAC pins).
 bench_dir := env("RUSTYFARIAN_BENCH", "")
 bench := if bench_dir != "" { 'uv run --project "' + bench_dir + '" rustyfarian-bench' } else { "uvx --from git+https://github.com/datenkollektiv/rustyfarian-bench@v0.6.0 rustyfarian-bench" }
+
+# Remote bench settings for `bench-submit` (RUSTYFARIAN_BENCH_URL, _TOKEN, _CA_B64): SOPS-encrypted dotenv,
+# git-ignored like .sops.yaml because this repository is public; exported variables win (scripts/bench-remote-env.sh).
+secrets_env := justfile_directory() / "shared-secrets/secrets.env"
 
 # act: a local rustyfarian-ci checkout if RUSTYFARIAN_CI points at one, otherwise the pushed @v1.
 ci_dir := env("RUSTYFARIAN_CI", "")
@@ -118,95 +135,100 @@ build-all-examples:
         esac
     done
 
-# build and flash a named example — chip inferred from idf_{chip}_{name} prefix
+# build and flash a named example via rustyfarian-cli — stack and chip from the idf_{chip}_ / hal_{chip}_ prefix
 flash example:
-    CARGO_TARGET_DIR="{{ idf_dir }}" scripts/flash.sh "{{ example }}" "{{ idf_dir }}"
+    {{ cli }} board flash "{{ example }}" {{ if example =~ '^hal_' { hal_cli_flags } else { "--target-dir " + idf_dir } }}
 
-# build, flash, and open serial monitor — the human workflow
+# build, flash, and open the interactive serial monitor — the human workflow
 run example: (flash example)
-    espflash monitor
+    {{ cli }} board monitor --interactive
 
-# open serial monitor on the connected device
+# open the interactive serial monitor on the connected device (rustyfarian-cli; Ctrl-R resets, Ctrl-C quits)
 monitor:
-    espflash monitor
+    {{ cli }} board monitor --interactive
 
 # build a named esp-hal example for S3 (no_std bare-metal, release optimization)
 build-example-hal-s3 example:
     cargo build {{ hal_std }} {{ hal_crate }} --release --target {{ hal_s3_target }} --target-dir {{ hal_dir }} --no-default-features --features esp32s3,unstable,examples --example {{ example }}
 
-# build and flash a named esp-hal S3 example, then open serial monitor
-run-hal-s3 example: (build-example-hal-s3 example)
-    espflash flash --monitor --chip esp32s3 {{ hal_dir }}/{{ hal_s3_target }}/release/examples/{{ example }}
+# build and flash a named esp-hal S3 example, then open the interactive serial monitor (rustyfarian-cli)
+run-hal-s3 example: (flash-hal-s3 example)
+    {{ cli }} board monitor --interactive
 
-# build and flash a named esp-hal S3 example without opening the monitor (bench host scripts attach their own reader)
-flash-hal-s3 example: (build-example-hal-s3 example)
-    espflash flash --chip esp32s3 {{ hal_dir }}/{{ hal_s3_target }}/release/examples/{{ example }}
+# build and flash a named esp-hal S3 example via rustyfarian-cli, without opening the monitor (bench host scripts attach their own reader)
+flash-hal-s3 example:
+    {{ cli }} board flash "{{ example }}" {{ hal_cli_flags }}
 
 # build a named esp-hal example for C3 (no_std bare-metal, release optimization, optional features)
 build-example-hal-c3 example features="esp32c3,unstable,examples":
     cargo build {{ hal_std }} {{ hal_crate }} --release --target {{ hal_c3_target }} --target-dir {{ hal_dir }} --no-default-features --features {{ features }} --example {{ example }}
 
-# build and flash a named esp-hal C3 example, then open serial monitor
-run-hal-c3 example features="esp32c3,unstable,examples": (build-example-hal-c3 example features)
-    espflash flash --monitor --chip esp32c3 {{ hal_dir }}/{{ hal_c3_target }}/release/examples/{{ example }}
+# build and flash a named esp-hal C3 example, then open the interactive serial monitor (rustyfarian-cli)
+run-hal-c3 example features="esp32c3,unstable,examples": (flash-hal-c3 example features)
+    {{ cli }} board monitor --interactive
 
-# build and flash a named esp-hal C3 example without opening the monitor (bench host scripts attach their own reader)
-flash-hal-c3 example features="esp32c3,unstable,examples": (build-example-hal-c3 example features)
-    espflash flash --chip esp32c3 {{ hal_dir }}/{{ hal_c3_target }}/release/examples/{{ example }}
+# build and flash a named esp-hal C3 example via rustyfarian-cli, without opening the monitor (bench host scripts attach their own reader)
+flash-hal-c3 example features="esp32c3,unstable,examples":
+    {{ cli }} board flash "{{ example }}" "{{ features }}" {{ hal_cli_flags }}
 
 # build a named esp-hal example for C6 (no_std bare-metal, release optimization, optional features)
 build-example-hal-c6 example features="esp32c6,unstable,examples":
     cargo build {{ hal_std }} {{ hal_crate }} --release --target {{ hal_c6_target }} --target-dir {{ hal_dir }} --no-default-features --features {{ features }} --example {{ example }}
 
-# build and flash a named esp-hal C6 example, then open serial monitor
-run-hal-c6 example features="esp32c6,unstable,examples": (build-example-hal-c6 example features)
-    espflash flash --monitor --chip esp32c6 {{ hal_dir }}/{{ hal_c6_target }}/release/examples/{{ example }}
+# build and flash a named esp-hal C6 example, then open the interactive serial monitor (rustyfarian-cli)
+run-hal-c6 example features="esp32c6,unstable,examples": (flash-hal-c6 example features)
+    {{ cli }} board monitor --interactive
 
-# build and flash a named esp-hal C6 example without opening the monitor (bench host scripts attach their own reader)
-flash-hal-c6 example features="esp32c6,unstable,examples": (build-example-hal-c6 example features)
-    espflash flash --chip esp32c6 {{ hal_dir }}/{{ hal_c6_target }}/release/examples/{{ example }}
+# build and flash a named esp-hal C6 example via rustyfarian-cli, without opening the monitor (bench host scripts attach their own reader)
+flash-hal-c6 example features="esp32c6,unstable,examples":
+    {{ cli }} board flash "{{ example }}" "{{ features }}" {{ hal_cli_flags }}
 
 # build a named esp-hal example for ESP32 (no_std bare-metal, release optimization, optional features)
 build-example-hal-esp32 example features="esp32,unstable,examples":
     cargo build {{ hal_std }} {{ hal_crate }} --release --target {{ hal_esp32_target }} --target-dir {{ hal_dir }} --no-default-features --features {{ features }} --example {{ example }}
 
-# build and flash a named esp-hal ESP32 example, then open serial monitor
-run-hal-esp32 example features="esp32,unstable,examples": (build-example-hal-esp32 example features)
-    espflash flash --monitor --chip esp32 {{ hal_dir }}/{{ hal_esp32_target }}/release/examples/{{ example }}
+# build and flash a named esp-hal ESP32 example, then open the interactive serial monitor (rustyfarian-cli)
+run-hal-esp32 example features="esp32,unstable,examples": (flash-hal-esp32 example features)
+    {{ cli }} board monitor --interactive
 
-# build and flash a named esp-hal ESP32 example without opening the monitor (bench host scripts attach their own reader)
-flash-hal-esp32 example features="esp32,unstable,examples": (build-example-hal-esp32 example features)
-    espflash flash --chip esp32 {{ hal_dir }}/{{ hal_esp32_target }}/release/examples/{{ example }}
+# build and flash a named esp-hal ESP32 example via rustyfarian-cli, without opening the monitor (bench host scripts attach their own reader)
+flash-hal-esp32 example features="esp32,unstable,examples":
+    {{ cli }} board flash "{{ example }}" "{{ features }}" {{ hal_cli_flags }}
+
+# erase the connected device's flash completely (use before reflashing on boot failures)
+[confirm]
+erase-flash:
+    espflash erase-flash
+
+# --- Bench ----------------------------------------------------------------
+#
+# Guided hardware checks with rustyfarian-bench (bench/bench.toml, bench/README.md), the bench.toml
+# build/flash/image steps, remote runs, and the serial tools for hand-run examples.
 
 # guided hardware check: `just bench c3-mini1 retention`, `just bench hal_c3_rtc_retention`, `just bench c3-mini1` (see bench/README.md)
 bench target *args:
     {{ bench }} --repo . run "{{ target }}" {{ args }}
 
-# list the bench scenarios
+# list the bench scenarios (rustyfarian-cli; same output as `rustyfarian-bench list`)
 bench-list:
-    {{ bench }} --repo . list
+    {{ cli }} --repo . list
 
 # probe the connected boards (chip and MAC per port)
 bench-detect:
     {{ bench }} detect
 
-# Bench build step (bench/bench.toml): `idf_*` via build-example, `hal_<chip>_*` via build-example-hal-<chip>; `NAME--VARIANT` sets BENCH_VARIANT
+# Bench build step (bench/bench.toml): `rustyfarian-cli board build`, the same build as `flash`/`flash-hal-<chip>`; `NAME--VARIANT` sets BENCH_VARIANT
 bench-build NAME:
     #!/usr/bin/env bash
     set -euo pipefail
-    # the esp-hal Xtensa links need xtensa-esp32-elf-gcc on PATH (no `source ~/export-esp.sh` required)
+    # rustyfarian-cli finds xtensa-esp32-elf-gcc itself (no `source ~/export-esp.sh` required)
     # `NAME--VARIANT` builds NAME with BENCH_VARIANT=VARIANT (examples that support variants read it at build time)
     name="{{ NAME }}"
     base="${name%%--*}"
     if [ "$base" != "$name" ]; then export BENCH_VARIANT="${name#*--}"; else unset BENCH_VARIANT; fi
-    . scripts/xtensa-toolchain.sh
-    case "$base" in hal_esp32_* | hal_s3_*) setup_xtensa_toolchain ;; esac
     case "$base" in
-        idf_*)       just build-example "$base" ;;
-        hal_c3_*)    just build-example-hal-c3 "$base" ;;
-        hal_c6_*)    just build-example-hal-c6 "$base" ;;
-        hal_esp32_*) just build-example-hal-esp32 "$base" ;;
-        hal_s3_*)    just build-example-hal-s3 "$base" ;;
+        idf_*) {{ cli }} board build "$base" --target-dir "{{ idf_dir }}" ;;
+        hal_c3_* | hal_c6_* | hal_esp32_* | hal_s3_*) {{ cli }} board build "$base" {{ hal_cli_flags }} ;;
         *) echo "bench-build: unknown name {{ NAME }} (idf_*, hal_{c3,c6,esp32,s3}_*)" >&2; exit 1 ;;
     esac
 
@@ -214,13 +236,11 @@ bench-build NAME:
 bench-flash NAME PORT:
     #!/usr/bin/env bash
     set -euo pipefail
-    # the esp-hal Xtensa links need xtensa-esp32-elf-gcc on PATH (no `source ~/export-esp.sh` required)
+    # rustyfarian-cli finds xtensa-esp32-elf-gcc itself (no `source ~/export-esp.sh` required)
     # `NAME--VARIANT` builds NAME with BENCH_VARIANT=VARIANT (examples that support variants read it at build time)
     name="{{ NAME }}"
     base="${name%%--*}"
     if [ "$base" != "$name" ]; then export BENCH_VARIANT="${name#*--}"; else unset BENCH_VARIANT; fi
-    . scripts/xtensa-toolchain.sh
-    case "$base" in hal_esp32_* | hal_s3_*) setup_xtensa_toolchain ;; esac
     export ESPFLASH_PORT="{{ PORT }}"
     case "$base" in
         idf_*)       just flash "$base" ;;
@@ -230,6 +250,24 @@ bench-flash NAME PORT:
         hal_s3_*)    just flash-hal-s3 "$base" ;;
         *) echo "bench-flash: unknown name {{ NAME }} (idf_*, hal_{c3,c6,esp32,s3}_*)" >&2; exit 1 ;;
     esac
+
+# Bench image step (bench/bench.toml, for `bench-submit`): `rustyfarian-cli board save-image`, the same build as `bench-build`, merged into OUTPUT with its bootloader and partition table
+bench-image NAME OUTPUT:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    # `NAME--VARIANT` builds NAME with BENCH_VARIANT=VARIANT (examples that support variants read it at build time)
+    name="{{ NAME }}"
+    base="${name%%--*}"
+    if [ "$base" != "$name" ]; then export BENCH_VARIANT="${name#*--}"; else unset BENCH_VARIANT; fi
+    case "$base" in
+        idf_*) {{ cli }} board save-image "$base" --target-dir "{{ idf_dir }}" --output "{{ OUTPUT }}" ;;
+        hal_c3_* | hal_c6_* | hal_esp32_* | hal_s3_*) {{ cli }} board save-image "$base" {{ hal_cli_flags }} --output "{{ OUTPUT }}" ;;
+        *) echo "bench-image: unknown name {{ NAME }} (idf_*, hal_{c3,c6,esp32,s3}_*)" >&2; exit 1 ;;
+    esac
+
+# run a check on the remote bench host (rustyfarian-cli submit --wait): `just bench-submit c3-supermini hal_c3_rtc_retention--usb`; URL, token and CA from shared-secrets/secrets.env or the environment (see bench/README.md)
+bench-submit board example *args:
+    scripts/bench-remote-env.sh "{{ secrets_env }}" {{ cli }} --repo . submit "{{ board }}" "{{ example }}" --wait {{ args }}
 
 # run the C3 bench host driver (wraps `uv run scripts/c3-bench.py`)
 [positional-arguments]
@@ -245,11 +283,6 @@ serial-capture port seconds baud="115200":
 [positional-arguments]
 console port warmup="60" baud="115200":
     uv run scripts/serial-console.py "$@"
-
-# erase the connected device's flash completely (use before reflashing on boot failures)
-[confirm]
-erase-flash:
-    espflash erase-flash
 
 # --- Code Quality ---------------------------------------------------------
 
@@ -306,19 +339,32 @@ doc:
 doc-open:
     cargo doc {{ doc_flags }} --open
 
-# --- Build Environment ────────────────────────────────────────────────────
+# --- Build Environment ----------------------------------------------------
 
 # report development tooling status (Rust, esp toolchain, espflash, ESP-IDF, RAM disk)
 doctor:
-    @scripts/doctor.sh "{{ ramdisk }}" "{{ idf_dir }}"
+    @scripts/doctor.sh "{{ ramdisk }}" "{{ idf_dir }}" "{{ cli }}"
 
-# manage the RAM disk: just ramdisk attach | detach
-ramdisk action:
-    @scripts/ramdisk.sh "{{action}}"
+# manage the shared RAM disk via rustyfarian-cli: just ramdisk attach | detach | prune [DAYS]
+ramdisk action *args:
+    @{{ cli }} host ramdisk {{ action }} {{ args }}
+
+# edit the SOPS-encrypted remote bench settings (shared-secrets/secrets.env) in $EDITOR; creates the file on first use
+secrets-edit:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    mkdir -p "$(dirname "{{ secrets_env }}")"
+    rc=0
+    sops "{{ secrets_env }}" || rc=$?
+    # 200 is sops' "file has not been modified", not an error
+    if [ "$rc" -eq 200 ]; then
+        exit 0
+    fi
+    exit "$rc"
 
 # ensure the IDF-built bootloader is cached for the given chip
 ensure-bootloader chip:
-    CARGO_TARGET_DIR="{{ idf_dir }}" scripts/ensure-bootloader.sh "{{chip}}" "{{idf_dir}}"
+    CARGO_TARGET_DIR="{{ idf_dir }}" scripts/ensure-bootloader.sh "{{ chip }}" "{{ idf_dir }}"
 
 # --- Maintenance ----------------------------------------------------------
 

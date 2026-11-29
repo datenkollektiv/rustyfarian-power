@@ -1,0 +1,27 @@
+# RTC retention across timer deep sleep on a USB-Serial-JTAG console, both tiers (bench variant `usb`).
+# The port drops in deep sleep and comes back about 2.5 s after each wake, so the `usb` build stays awake 6 s
+# and repeats its `RET` line at 3 s and 5 s; a new wake is told apart by its `boots` count, not by counting lines.
+# `load=err` is rejected only on a wake line: the first boot after flashing the other tier reads `load=err:Magic`,
+# and its repeats arrive while the wake steps already listen.
+examples = ["hal_c3_rtc_retention--usb", "idf_c3_rtc_retention--usb"]
+
+[[step]]
+say = "Wait for the first boot line"
+expect = 'RET reset=\w+ wake=\w+ load=\S+ boots=\d+'
+timeout = 15
+optional = true   # can be printed before the port reopens after reset
+arm = false       # must read the backlog from the reset
+
+[[step]]
+say = "Hands off: a 5 s timer wake keeps the record"
+expect = 'RET reset=DeepSleep wake=Timer load=ok boots=(?P<boots>\d+)'
+reject = 'reset=DeepSleep wake=\w+ load=err|store failed|sleep failed|PANIC|panicked|Guru Meditation|abort\(\)|WDT'
+timeout = 30
+arm = false
+
+[[step]]
+say = "Hands off: the next timer wake, with a new boots count, keeps it too"
+expect = 'RET reset=DeepSleep wake=Timer load=ok boots=(?!(?P=boots)\b)\d+'
+reject = 'reset=DeepSleep wake=\w+ load=err|store failed|sleep failed|PANIC|panicked|Guru Meditation|abort\(\)|WDT'
+timeout = 30
+arm = false

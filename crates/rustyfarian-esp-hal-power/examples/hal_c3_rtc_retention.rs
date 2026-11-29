@@ -72,6 +72,15 @@
 //! ```
 //!
 //! A brownout is refused the same way (`load=err:Brownout`), but triggering one needs a bench supply.
+//!
+//! ## Bench variant `usb`
+//!
+//! `BENCH_VARIANT=usb` (`just bench-build hal_c3_rtc_retention--usb`, `bench/c3-supermini/`) is for a
+//! board whose only console is the C3's USB-Serial-JTAG, such as the ESP32-C3 SuperMini.
+//! The port drops in deep sleep and the host reopens it about 2.5 s after the wake, so the boot-time
+//! lines go to nobody.
+//! The build stays awake 6 s and repeats the `RET` and `Action:` lines at 3 s and 5 s, then keeps 1 s
+//! quiet so the output drains before sleep (`docs/project-lore.md` → Bench tooling — USB-Serial-JTAG boards).
 
 #![no_std]
 #![no_main]
@@ -157,6 +166,17 @@ const ACTION: Action = match variant_index(
     Some(3) => Action::Wdt,
     _ => Action::Cycle,
 };
+
+/// Bench variant `usb` (`BENCH_VARIANT`): repeat the machine-read lines inside a longer awake
+/// window for a USB-Serial-JTAG console; an unknown value fails the build.
+const USB: bool = variant_index(option_env!("BENCH_VARIANT"), &["usb"]).is_some();
+
+/// Time awake after each boot in the `usb` build: the host needs ~2.5 s to reopen the
+/// re-enumerated port, so the lines are repeated at the middle of this window and once more.
+const AWAKE_MS: u32 = 6_000;
+
+/// Quiet time after the last repeat, so the USB-Serial-JTAG output drains before sleep entry.
+const DRAIN_MS: u32 = 1_000;
 
 /// Timer wake in ms: `C3_SLEEP_TIMER_MS` at build time, else 5 s.
 const TIMER_MS: u64 = match option_env!("C3_SLEEP_TIMER_MS") {
@@ -247,7 +267,7 @@ fn main() -> ! {
         println!("store failed: {e:?} — continuing without retention");
     }
 
-    match loaded {
+    let print_ret = || match loaded {
         Ok(_) => println!(
             "RET reset={reset:?} wake={} load=ok boots={} session=0x{:08x}",
             wake_name(wake),
@@ -260,7 +280,8 @@ fn main() -> ! {
             session.boots,
             session.id
         ),
-    }
+    };
+    print_ret();
     if let Some(code) = previous_reset {
         println!("Previous boot began with reset code {code}");
     }
@@ -270,8 +291,20 @@ fn main() -> ! {
     let action = resolve(ACTION, session.boots);
     println!("Action: {action:?}");
 
-    // Let the UART drain so the lines above are readable before the reset.
-    delay.delay_millis(1_000);
+    if USB {
+        // Repeat the lines inside the awake window: the host reopens the re-enumerated
+        // USB-Serial-JTAG port 2-3 s after boot, and output right before sleep is not drained.
+        delay.delay_millis(AWAKE_MS / 2);
+        print_ret();
+        println!("Action: {action:?}");
+        delay.delay_millis(AWAKE_MS / 2 - DRAIN_MS);
+        print_ret();
+        println!("Action: {action:?}");
+        delay.delay_millis(DRAIN_MS);
+    } else {
+        // Let the UART drain so the lines above are readable before the reset.
+        delay.delay_millis(1_000);
+    }
     println!("RTC rtc_us={}", EspHalRtcClock::now_us());
 
     match action {

@@ -74,6 +74,19 @@
 //! ```
 //!
 //! A brownout is refused the same way (`load=err:Brownout`), but triggering one needs a bench supply.
+//!
+//! ## Bench variant `usb`
+//!
+//! `BENCH_VARIANT=usb` (`just bench-build idf_c3_rtc_retention--usb`, `bench/c3-supermini/`) is for a
+//! board whose only console is the C3's USB-Serial-JTAG, such as the ESP32-C3 SuperMini.
+//! The port drops in deep sleep and the host reopens it about 2.5 s after the wake, so the boot-time
+//! lines go to nobody.
+//! The build stays awake 6 s and repeats the `RET` and `Action:` lines at 3 s and 5 s, then keeps 1 s
+//! quiet so the output drains before sleep (`docs/project-lore.md` → Bench tooling — USB-Serial-JTAG boards).
+//! The repeats go through `esp_rom_printf`, as in the S3 examples, whose Rust `println!` does not
+//! reach the console; on the C3, `println!` reached USB-Serial-JTAG too (bench 2026-11-30).
+
+use std::ffi::CString;
 
 use esp_idf_hal::delay::FreeRtos;
 use esp_idf_hal::sys;
@@ -147,6 +160,24 @@ const ACTION: Action = match variant_index(
     Some(3) => Action::Wdt,
     _ => Action::Cycle,
 };
+
+/// Bench variant `usb` (`BENCH_VARIANT`): repeat the machine-read lines inside a longer awake
+/// window for a USB-Serial-JTAG console; an unknown value fails the build.
+const USB: bool = variant_index(option_env!("BENCH_VARIANT"), &["usb"]).is_some();
+
+/// Time awake after each boot in the `usb` build: the host needs ~2.5 s to reopen the
+/// re-enumerated port, so the lines are repeated at the middle of this window and once more.
+const AWAKE_MS: u32 = 6_000;
+
+/// Quiet time after the last repeat, so the USB-Serial-JTAG output drains before sleep entry.
+const DRAIN_MS: u32 = 1_000;
+
+/// Print a line via `esp_rom_printf`, which reaches the USB-Serial-JTAG console (as in the S3 examples).
+fn say(msg: &str) {
+    let Ok(c) = CString::new(msg) else { return };
+    // SAFETY: `c` is a NUL-terminated string alive for the call, `c"%s\n"` a static format.
+    unsafe { sys::esp_rom_printf(c"%s\n".as_ptr(), c.as_ptr()) };
+}
 
 /// Timer wake in ms: `C3_SLEEP_TIMER_MS` at build time, else 5 s.
 const TIMER_MS: u64 = match option_env!("C3_SLEEP_TIMER_MS") {
@@ -231,12 +262,13 @@ fn main() -> anyhow::Result<()> {
         Ok(_) => "ok".to_string(),
         Err(e) => format!("err:{e:?}"),
     };
-    println!(
+    let ret_line = format!(
         "RET reset={reset:?} wake={} load={load} boots={} session=0x{:08x}",
         wake_name(wake),
         session.boots,
         session.id
     );
+    println!("{ret_line}");
     if let Some(code) = previous_reset {
         println!("Previous boot began with reset code {code}");
     }
@@ -247,8 +279,21 @@ fn main() -> anyhow::Result<()> {
     let action = resolve(ACTION, session.boots);
     println!("Action: {action:?}");
 
-    // Let the UART drain so the lines above are readable before the reset.
-    FreeRtos::delay_ms(1_000);
+    if USB {
+        // Repeat the lines inside the awake window: the host reopens the re-enumerated
+        // USB-Serial-JTAG port 2-3 s after boot, and output right before sleep is not drained.
+        let action_line = format!("Action: {action:?}");
+        FreeRtos::delay_ms(AWAKE_MS / 2);
+        say(&ret_line);
+        say(&action_line);
+        FreeRtos::delay_ms(AWAKE_MS / 2 - DRAIN_MS);
+        say(&ret_line);
+        say(&action_line);
+        FreeRtos::delay_ms(DRAIN_MS);
+    } else {
+        // Let the UART drain so the lines above are readable before the reset.
+        FreeRtos::delay_ms(1_000);
+    }
 
     match action {
         Action::Sleep | Action::Cycle => {

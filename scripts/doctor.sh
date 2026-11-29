@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 # doctor.sh — report development tooling status for rustyfarian-power
-# Usage: scripts/doctor.sh [ramdisk] [idf_dir]
+# Usage: scripts/doctor.sh [ramdisk] [idf_dir] [cli]
 
 ramdisk="${1:-/Volumes/RustBuilds}"
 idf_dir="${2:-target/idf}"
+cli="${3:-rustyfarian-cli}"
 
 # status <name> <state> <detail>
 status() { printf '  %-16s %-9s %s\n' "$1" "$2" "$3"; }
@@ -41,6 +42,26 @@ if command -v espflash >/dev/null 2>&1; then
     status "espflash" "ok" "$(espflash --version 2>/dev/null | head -1)"
 else
     status "espflash" "MISSING" "run: cargo install espflash  (needed for: just flash/monitor)"
+fi
+
+if command -v "$cli" >/dev/null 2>&1; then
+    status "rustyfarian-cli" "ok" "$("$cli" --version 2>/dev/null) ($(command -v "$cli"))"
+elif [ "$(uname)" = "Darwin" ]; then
+    status "rustyfarian-cli" "MISSING" "run: cargo install --git https://github.com/datenkollektiv/rustyfarian-cli --tag v0.1.0 --locked  (the justfile needs it on macOS)"
+else
+    status "rustyfarian-cli" "optional" "run: cargo install --git https://github.com/datenkollektiv/rustyfarian-cli --tag v0.1.0 --locked  (needed for: just bench-list)"
+fi
+
+if command -v sops >/dev/null 2>&1; then
+    status "sops" "ok" "$(sops --version 2>/dev/null | head -1)"
+else
+    status "sops" "optional" "run: brew install sops  (needed for: just bench-submit, just secrets-edit)"
+fi
+
+if command -v age >/dev/null 2>&1; then
+    status "age" "ok" "$(age --version 2>/dev/null | head -1)"
+else
+    status "age" "optional" "run: brew install age  (the key for shared-secrets/secrets.env)"
 fi
 
 if command -v ldproxy >/dev/null 2>&1; then
