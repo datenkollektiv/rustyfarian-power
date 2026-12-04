@@ -49,9 +49,8 @@ hal_cli_flags := "--release --build-std core,alloc --target-dir " + hal_dir
 
 # Guided bench runner: a local rustyfarian-bench checkout if RUSTYFARIAN_BENCH points at one,
 # otherwise the pinned release from GitHub.
-# TODO: bump the pin to the first release that reads bench/bench.local.toml; v0.6.0 ignores it (no MAC pins).
 bench_dir := env("RUSTYFARIAN_BENCH", "")
-bench := if bench_dir != "" { 'uv run --project "' + bench_dir + '" rustyfarian-bench' } else { "uvx --from git+https://github.com/datenkollektiv/rustyfarian-bench@v0.6.0 rustyfarian-bench" }
+bench := if bench_dir != "" { 'uv run --project "' + bench_dir + '" rustyfarian-bench' } else { "uvx --from git+https://github.com/datenkollektiv/rustyfarian-bench@v0.9.0 rustyfarian-bench" }
 
 # Remote bench settings for `bench-submit` (RUSTYFARIAN_BENCH_URL, _TOKEN, _CA_B64): SOPS-encrypted dotenv,
 # git-ignored like .sops.yaml because this repository is public; exported variables win (scripts/bench-remote-env.sh).

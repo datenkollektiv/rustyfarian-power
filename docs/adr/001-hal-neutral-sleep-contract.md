@@ -3,7 +3,7 @@
 ## Status
 Proposed (2026-10-12).
 Decided for the C3 and ESP32-S3; the ESP32 and C6 joined the same contract under [ADR-003](003-tier-parity-contract.md) and [ADR-004](004-shared-logic-ladder.md).
-Pinned to esp-hal `=1.2.2` (unstable sleep API) and ESP-IDF v6.1; re-verify every esp-hal claim before the next esp-hal wave.
+Pinned to esp-hal `=1.2.3` (unstable sleep API) and ESP-IDF v6.1; the claims were made on 1.2.2 and source-checked unchanged in 1.2.3 (2026-12-04); re-verify every esp-hal claim before the next esp-hal wave.
 Acceptance benches still open: short-timer sweep for the provisional timer constants, held-level custom handler, rejection retry loop, foreign wake pin, wake cause after a rejection.
 They are tracked in `docs/features/esp-hal-sleep-tier-v1.md`.
 
@@ -232,7 +232,7 @@ Negative:
 - 0.3.0 breaks `SleepManager` implementors (new required `try_sleep`, new `Error` bound) and changes `sleep(&[])` from `Ok` to `NoWakeSource`.
 - The IDF tier needs a new error type and loses `anyhow` context inside the manager.
 - The esp-hal wake cause must be captured at boot before any `try_sleep`; a consumer that reads it later gets `Other` or an empty mask.
-- The esp-hal side is pinned to an unstable API at `=1.2.2`, including the unstable `regs()` accessors and register field names.
+- The esp-hal side is pinned to an unstable API at `=1.2.3`, including the unstable `regs()` accessors and register field names.
 - The short-timer guarantee rests on two provisional constants until the sweep sets them.
 - Firmware loses the pin's interrupt configuration across a `try_sleep` and must not `unlisten` a bound pin from a custom handler.
 - The hal crate gains a `critical-section` dependency.

@@ -9,20 +9,21 @@ no-default-features = false
 # All three entries below are unmaintained crates in build-time chains.
 ignore = [
     # `paste` is unmaintained (RUSTSEC-2024-0436). Pulled in by `rustyfarian-esp-hal-power`
-    # via the exact-pinned `esp-hal 1.2.2`, which depends on it directly (and via `riscv`).
+    # via the exact-pinned `esp-hal 1.2.3`, which depends on it directly (and via `riscv`).
     # Proc-macro crate, no unsafe runtime code; no safe upgrade. The sibling rustyfarian
-    # repos ignore it for the same reason. Review by 2026-12-31 or at the next esp-hal wave.
+    # repos ignore it for the same reason. Checked 2026-12-04 (wave 2026-12); review by
+    # 2027-03-31 or at the next esp-hal wave.
     "RUSTSEC-2024-0436",
     # `unsafe-libyaml` is unmaintained (RUSTSEC-2024-0449). Chain: `rustyfarian-esp-hal-power`
-    # -> `esp-hal 1.2.2` -> `esp-config 0.8.0` -> `serde_yaml` -> `unsafe-libyaml`. `esp-config`
-    # parses its build-time YAML config; no safe upgrade is available. Review by 2026-12-31
-    # or at the next esp-hal wave.
+    # -> `esp-hal 1.2.3` -> `esp-config 0.8.0` -> `serde_yaml` -> `unsafe-libyaml`. `esp-config`
+    # parses its build-time YAML config; no safe upgrade is available. Checked 2026-12-04
+    # (wave 2026-12); review by 2027-03-31 or at the next esp-hal wave.
     "RUSTSEC-2024-0449",
     # `chrono` is unmaintained (RUSTSEC-2026-0543), all versions, no safe upgrade. Chain:
-    # `rustyfarian-esp-idf-power` -> `esp-idf-hal 0.47` -> `esp-idf-sys 0.38` -> `build-time`
+    # `rustyfarian-esp-idf-power` -> `esp-idf-hal 0.48` -> `esp-idf-sys 0.39` -> `build-time`
     # (a build-time proc macro, no runtime use) -> `chrono`. Family rule (rustyfarian-ci
-    # conventions/ci.md): remove once `esp-idf-sys` drops `build-time`; review at the next
-    # esp-idf-sys bump.
+    # conventions/ci.md): remove once `esp-idf-sys` drops `build-time` (0.39 still has it,
+    # checked 2026-12-04); review at the next esp-idf-sys bump.
     "RUSTSEC-2026-0543",
 ]
 

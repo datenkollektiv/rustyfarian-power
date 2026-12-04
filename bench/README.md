@@ -8,17 +8,18 @@ The per-board READMEs are the record of what is tested on hardware: one row per 
 | Board                                  | Directory                        | Last full pass |
 |:---------------------------------------|:---------------------------------|:---------------|
 | ESP32-C3-DevKitM-1 (ESP32-C3-MINI-1)   | [c3-mini1/](c3-mini1/)           | 2026-11-08     |
-| ESP32-C3 SuperMini (remote bench)      | [c3-supermini/](c3-supermini/)   | 2026-11-30 (remote, unattended) |
+| ESP32-C3 SuperMini (remote bench)      | [c3-supermini/](c3-supermini/)   | 2026-12-04 (remote, unattended; wave 2026-12 stack) |
 | Heltec WiFi LoRa 32 V3 (S3)            | [s3-heltec/](s3-heltec/)         | 2026-11-10     |
 | Adafruit ESP32 Feather V2              | [esp32-feather/](esp32-feather/) | 2026-11-10     |
 | CrowPanel 1.28" HMI (S3)               | [s3/](s3/)                       | 2026-11-10     |
 | ESP32-C6-DevKitC-1                     | `c6/`                            | open           |
 
 A full pass is every scenario of the board in both modes, on both tiers where a twin exists.
+The passes dated before 2026-12-04 ran on esp-idf-hal 0.47 and esp-hal 1.2.2; on the wave 2026-12 stack those boards are compile- and link-verified only.
 
 ## Running a check
 
-From this repo's root; `just bench` and `just bench-detect` run `rustyfarian-bench` v0.6.0 from GitHub, or from a local checkout if `RUSTYFARIAN_BENCH` points at one, while `just bench-list` runs `rustyfarian-cli` (same output):
+From this repo's root; `just bench` and `just bench-detect` run `rustyfarian-bench` v0.9.0 from GitHub, or from a local checkout if `RUSTYFARIAN_BENCH` points at one, while `just bench-list` runs `rustyfarian-cli` (same output):
 
 ```shell
 just bench c3-mini1 retention
@@ -64,7 +65,7 @@ just bench-detect
 The file may set only `mac`, `usb_id`, `usb_serial` and `baud` on boards that `bench.toml` defines; anything else is a load error.
 A `mac` must have the form `aa:bb:cc:dd:ee:ff`.
 `submit` never sends its values: remote jobs see only `bench.toml`.
-It needs the runner release after v0.6.0; v0.6.0 ignores the file, so use `RUSTYFARIAN_BENCH=../rustyfarian-bench` until the pin moves.
+The pinned runner (v0.9.0) reads the file; runner releases up to v0.6.0 ignore it.
 
 ## Remote bench
 

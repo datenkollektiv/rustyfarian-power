@@ -5,7 +5,7 @@ Accepted; implemented 2026-11-04.
 Point 3 is partially superseded by ADR-004.
 
 Aligned with `rustyfarian-network` ADR-022 (tier parity, one async API surface) and ADR-021 (binary-owned providers), and `rustyfarian-ws2812` ADR-010 (interchangeable driver semantics).
-Platform pins follow ADR-001: ESP-IDF v6.1 and esp-hal `=1.2.2` in lockstep with the sibling repos.
+Platform pins follow ADR-001: ESP-IDF v6.1 and esp-hal `=1.2.3` in lockstep with the sibling repos.
 
 ## Context
 `stoker` and the two tier crates implement the three-crate shape the whole family uses: a pure, host-testable core and one thin driver crate per HAL (ADR-001).

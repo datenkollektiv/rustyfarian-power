@@ -7,16 +7,20 @@ members = ["crates/*"]
 default-members = ["crates/stoker", "crates/rustyfarian-esp-idf-power"]
 
 [workspace.package]
-version = "0.4.0"
+version = "0.5.0"
 authors = ["datenkollektiv"]
 edition = "2021"
 rust-version = "1.88"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/datenkollektiv/rustyfarian-power"
 
+# The family wave this workspace is built against (rustyfarian-ci conventions/wave.md).
+[workspace.metadata.rustyfarian]
+wave = "2026-12"
+
 [workspace.dependencies]
 # Workspace-internal
-stoker = { path = "crates/stoker", version = "0.4" }
+stoker = { path = "crates/stoker", version = "0.5" }
 
 # External dependencies
 anyhow = "1"
@@ -24,17 +28,17 @@ log = "0.4"
 # Digital `OutputPin` trait the power rail gates drive; both HAL tiers implement it for their output pins.
 embedded-hal = "1"
 
-# ESP-IDF dependencies — September 2026 wave, in step with the sibling
-# rustyfarian repos. esp-idf-hal 0.47 pulls esp-idf-sys 0.38 (a `links` crate:
-# one version per downstream graph) and requires embuild >= 0.33.5.
-esp-idf-hal = "0.47"
-embuild = { version = "0.33.5", features = ["espidf"] }
+# ESP-IDF dependencies — wave 2026-12, in step with the sibling
+# rustyfarian repos. esp-idf-hal 0.48 pulls esp-idf-sys 0.39 (a `links` crate:
+# one version per downstream graph) and requires embuild >= 0.33.7.
+esp-idf-hal = "0.48"
+embuild = { version = "0.33.7", features = ["espidf"] }
 
 # Bare-metal (esp-hal) dependencies — exact pin, in lockstep with the sibling
-# rustyfarian repos (ws2812, network, peripherals are all `=1.2.2`); apps that
+# rustyfarian repos (wave 2026-12 pins `=1.2.3`); apps that
 # combine the hal tiers will not resolve otherwise. esp-hal 1.2 declares
 # rust-version 1.95.
-esp-hal = { version = "=1.2.2" }
+esp-hal = { version = "=1.2.3" }
 # The hal sleep path arms wake pins and enters sleep with interrupts masked; esp-hal
 # (default `rt`) provides the implementation, the crate only calls `critical_section::with`.
 critical-section = "1.2"

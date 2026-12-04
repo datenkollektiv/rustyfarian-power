@@ -19,7 +19,7 @@ Bench results per board are in `bench/<board>/README.md`; the two-board C3 drive
 | File the four esp-hal 1.2.2 findings as esp-rs issues | Upstream decides; the links become external dependencies | Record them locally only |
 
 ## Constraints
-- `esp-hal =1.2.2` exact pin; the sleep API is `#[instability::unstable]`, so every claim is pinned to that version.
+- `esp-hal =1.2.3` exact pin (the findings were made on 1.2.2, whose sleep sources are unchanged in 1.2.3); the sleep API is `#[instability::unstable]`, so every claim is pinned to that version.
 - C3 LP pads are GPIO0-5; other pads return `WakeConfigError::NoLowPowerPath`.
 - Wake pins need an external pull against the wake level; esp-hal adds none and a floating pad wakes immediately.
 - After a rejected sleep the wake pins are released; other digital pads are the firmware's to reconfigure (ADR-001 § 4).

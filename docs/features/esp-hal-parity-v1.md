@@ -33,7 +33,7 @@ These cells still differ or lack a bench:
 | Deferred: ESP32 guard bench, `async`, hal `WIFI_FORCE_ISO` restore | Not needed for 0.3.0 | Block the release on them |
 
 ## Constraints
-- `esp-*` crates are exact-pinned (`esp-hal =1.2.2`) in lockstep with the sibling repos.
+- `esp-*` crates are exact-pinned (`esp-hal =1.2.3`) in lockstep with the sibling repos.
 - Embassy pins match the siblings exactly (`embassy-executor =0.10.0`, `embassy-sync =0.8.0`, `embassy-time =0.5.1`).
 - The hal crate declares MSRV 1.95; `stoker` keeps MSRV 1.88.
 - The esp-idf tier must not regress: `just check-all` and `just check-esp32` stay green.
