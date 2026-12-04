@@ -31,7 +31,7 @@ Three-crate Cargo workspace (`members = ["crates/*"]`, `default-members` exclude
 - `esp_gate.rs` — `HeltecV3Vext`; `esp_reset.rs`, `esp_rtc.rs` — reset reason and RTC clock; `esp_critical_section.rs` — opt-in `critical-section-impl` provider
 - `lib.rs` re-exports all of `stoker`, so device firmware imports from this one crate.
 
-**`crates/rustyfarian-esp-hal-power`** — bare-metal esp-hal tier (`no_std`, `*-none-elf` only, esp-hal `=1.2.2`, chip features C3/C6/ESP32/S3):
+**`crates/rustyfarian-esp-hal-power`** — bare-metal esp-hal tier (`no_std`, `*-none-elf` only, esp-hal `=1.2.3`, chip features C3/C6/ESP32/S3):
 - `sleep.rs` — `EspHalSleepManager` (wake pins borrowed per attempt via `bind_wake_pins`, a private `SleepAttemptPort`); `wake.rs` — `EspHalWakeCauseSource`
 - `adc.rs` — `EspHalAdcBatteryMonitor` (ADC1 pins only, sealed `Adc1Pin`); `charging.rs` — `EspHalChargingMonitor`
 - `gate.rs`, `reset.rs`, `retain.rs`, `clock.rs` — `HeltecV3Vext`, reset reason, RTC retention cell, RTC clock

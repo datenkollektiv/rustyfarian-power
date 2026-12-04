@@ -16,4 +16,5 @@ just bench-submit c3-supermini idf_c3_rtc_retention--usb
 ## If it hangs
 
 - `boot:0x5 (DOWNLOAD(USB/UART0/1))` after the flash, with "Board is in download mode and stays there across resets": the SuperMini is parked in download mode (`docs/project-lore.md` → Bench tooling — ESP32-C3 SuperMini); unplug and replug it without BOOT, and do not probe it before the next job.
+- `flash failed` with `Error while connecting to device ... No such file or directory` right after `Detected esp32c3`: the firmware of the previous job is still deep-sleep cycling, and the USB port vanished between detection and flashing; submit again (`--no-build` reuses the image).
 - The first `RET` line after flashing the other tier reads `load=err:Magic`: the other tier's record does not match, so a new session starts; only the wake lines are judged.

@@ -7,7 +7,8 @@ Regular maintenance workbook for `rustyfarian-power`, a Cargo workspace with thr
 
 Covers: build verification, dependency updates, security scanning, CI/CD status, device-target compile validation, hardware validation, and toolchain freshness.
 
-An esp-hal wave in the siblings affects both tiers here: the esp-hal pin (`=1.2.2`), the ESP-IDF crates, the shared MSRV policy, and the CI action versions.
+A family wave affects both tiers here: the esp-hal pin (`=1.2.3`), the ESP-IDF crates, the shared MSRV policy, and the CI action versions.
+The wave file (`rustyfarian-ci/conventions/waves/<name>.toml`, declared in the root `Cargo.toml`) is the source of these pins; `RUSTYFARIAN_CI=../rustyfarian-ci rustyfarian-cli wave check` compares the repo with it.
 The sibling `rustyfarian-ws2812`, `rustyfarian-peripherals` and `rustyfarian-network` run the same protocol.
 When a wave lands there first, their `maintenance-plan.md`, `CHANGELOG.md` and `docs/project-lore.md` are the reference.
 

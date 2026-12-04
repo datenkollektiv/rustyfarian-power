@@ -7,7 +7,7 @@ Every release gets a `release/<date>-vX.Y.Z-record.md` (timeline, issues, verifi
 
 - **`stoker`** — pure, host-buildable core, published **first** (no internal deps).
 - **`rustyfarian-esp-idf-power`** — ESP-IDF tier; depends on `stoker = "X.Y"`, re-exports its surface, published **second**.
-- **`rustyfarian-esp-hal-power`** — bare-metal esp-hal tier (`no_std`); depends on `stoker = "X.Y"` and pins `esp-hal = "=1.2.2"`, published **third**.
+- **`rustyfarian-esp-hal-power`** — bare-metal esp-hal tier (`no_std`); depends on `stoker = "X.Y"` and pins `esp-hal = "=1.2.3"`, published **third**.
 - SemVer, pre-1.0 (minor bumps may be breaking).
 - All three crates move in lockstep via `[workspace.package].version`; members inherit with `version.workspace = true`.
 - This repo doesn't depend on `rustyfarian-ws2812`/`-network`; no cross-repo publish ordering.

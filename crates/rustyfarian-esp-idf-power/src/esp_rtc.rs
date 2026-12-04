@@ -16,7 +16,7 @@
 //! # Binding
 //!
 //! `esp_rtc_get_time_us()` is declared per chip in `esp_hw_support/include/soc/<chip>/rtc.h`
-//! and is not in the esp-idf-sys 0.38 bindings, so this module declares it itself
+//! and is not in the esp-idf-sys 0.39 bindings, so this module declares it itself
 //! (linked and run on the C3; the header declares it for the ESP32 and ESP32-S3 as well).
 //!
 //! # Example
