@@ -28,8 +28,8 @@ After any ESP-IDF crate bump, run:
 - one `just build-example <name>` per chip: `idf_s3_battery`, `idf_esp32_battery`, `idf_c3_deep_sleep_gpio` and `idf_s3_deep_sleep_gpio`
 - `just check-hal`, `just clippy-hal` and `just build-example-hal-s3 hal_s3_deep_sleep_gpio` for the esp-hal tier
 
-Device builds need the espup `esp` toolchain (`just setup-toolchain`) and `just setup-cargo-config`.
-`just doctor` reports both.
+Device builds need the espup `esp` toolchain (`just setup-toolchain`).
+`just doctor` reports it.
 
 ### Hardware tests
 `just run <example>` builds, flashes and opens the serial monitor.
@@ -90,14 +90,14 @@ GitHub Actions workflows live in `.github/workflows/` and follow the family conv
 - `rust.yml` runs `test` and `deny`, plus the ESP-IDF chip jobs (`c3`, `c6`, `s3`, `esp32`).
 - `cross-target-esp-hal.yml` checks and links the esp-hal tier.
 
-The host jobs are thin callers of the shared `host-checks.yml@v1`, which runs `just ci-<check>` on stable.
-The chip jobs use the shared `setup-xtensa@v1` and `setup-esp-idf@v1` actions.
-`XTENSA_VERSION` and `ESP_IDF_VERSION` in `rust.yml` and `cross-target-esp-hal.yml` are the family pins.
-`ESP_IDF_VERSION` must match `.cargo/config.toml`, because the exported variable wins over cargo's `[env]`.
-`just act` runs the host jobs locally; `just act <job>` runs one job, and `RUSTYFARIAN_CI` points it at a local `rustyfarian-ci` checkout.
-An action's Node runtime is only knowable from `runs.using` in its `action.yml` at the tag in use.
-`gh run list` needs `gh auth login`; without it, CI status is NOT VERIFIED.
-Dependabot (`.github/dependabot.yml`) bumps `github-actions` and `cargo` weekly, grouped; the `esp-idf-*` crates move with `embuild`.
+- The host jobs are thin callers of the shared `host-checks.yml@v1`, which runs `just ci-<check>` on stable.
+- The chip jobs use the shared `setup-xtensa@v1` and `setup-esp-idf@v1` actions.
+- `XTENSA_VERSION` and `ESP_IDF_VERSION` in `rust.yml` and `cross-target-esp-hal.yml` are the family pins.
+- `ESP_IDF_VERSION` must match `.cargo/config.toml`, because the exported variable wins over cargo's `[env]`.
+- `just act` runs the host jobs locally; `just act <job>` runs one job, and `RUSTYFARIAN_CI` points it at a local `rustyfarian-ci` checkout.
+- An action's Node runtime is only knowable from `runs.using` in its `action.yml` at the tag in use.
+- `gh run list` needs `gh auth login`; without it, CI status is NOT VERIFIED.
+- Dependabot (`.github/dependabot.yml`) bumps `github-actions` and `cargo` weekly, grouped; the `esp-idf-*` crates move with `embuild`.
 
 ## Documentation Freshness
 Review during quarterly cycles:

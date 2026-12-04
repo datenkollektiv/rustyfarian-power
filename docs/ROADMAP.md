@@ -1,6 +1,6 @@
 # Roadmap
 
-*Last updated: November 2026*
+*Last updated: December 2026*
 
 `stoker` plus the ESP-IDF and esp-hal tiers cover battery monitoring, charging detection, deep-sleep wake sources, RTC retention and clock, and the Vext rail gate on the C3, C6, ESP32 and S3.
 Hardware checks are rustyfarian-bench scenarios in `bench/`; the shipped state per release is in `CHANGELOG.md`.
@@ -25,7 +25,8 @@ The ESP-IDF tier tracks the family stack of `rustyfarian-network`, `-ws2812` and
 timeline
     title rustyfarian-power Roadmap
 
-    Near term : ESP-IDF v6.1 hardware pass — the GPIO wake code 0.4.0 changed shipped compile-checked only; run C3 pir-wake and retention, ESP32 anylow, S3 r2 and touch-wake, then update the v6.1 lore provenance bullet
+    Near term : ESP-IDF v6.1 and esp-idf-hal 0.48 hardware pass — 0.4.0 changed the GPIO wake code and 0.5.0 took the PinDriver RTC deinit, both benched on the C3 retention check only; run C3 pir-wake, ESP32 anylow, S3 r2, r3 and touch-wake, Heltec rail-gate-ve, then update the lore provenance bullets
+              : Wave gate — just wave and ci-wave recipes, the rust.yml wave job, the cli_version pin and wave --release in the release gate, once rustyfarian-cli v0.2.0 is tagged and host-checks.yml@v1 has a wave check
               : Feather V2 wake re-run on the button pin A5 (GPIO 4) — sleep, anylow and ext1-wake on both tiers, then close bug 001 and move the Last full pass date; decide first whether AnyLow becomes the default (button semantics)
               : C6 hardware pass on the DevKitC-1 and the XIAO ESP32-C6, both tiers — timer and EXT1 wake, held-pin guard policy (Never or Always), UART drain, RTC clock, retention across resets; XIAO adds battery, pogo dock and a switched add-on rail (feature-doc)
               : C6 examples on the pogo set (Pogo Set P03/P05) — wake from the DevKitC-1 button pin GPIO 4 instead of a 5 V PIR on GPIO 2, with the C6 hardware pass

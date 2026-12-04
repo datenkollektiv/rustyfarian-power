@@ -6,7 +6,7 @@ This is the C3 of the remote bench host, so the checks run there with `just benc
 
 | Check       | Examples                             | Wiring | A pass proves                                                                                   |
 |:------------|:-------------------------------------|:-------|:------------------------------------------------------------------------------------------------|
-| `retention` | `{hal,idf}_c3_rtc_retention--usb`    | none   | two timer wakes with a new `boots` count each and `load=ok`, no `load=err` on a wake            |
+| `retention` | `{hal,idf}_c3_rtc_retention--usb`    | none   | two timer wakes, each with a new `boots` count and `load=ok`; no `load=err`                     |
 
 ```shell
 just bench-submit c3-supermini hal_c3_rtc_retention--usb

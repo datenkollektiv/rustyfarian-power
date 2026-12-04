@@ -13,26 +13,21 @@ Starting with 0.1.0 this project follows [Semantic Versioning](https://semver.or
 
 Wave: `2026-12`
 
-The crates move to the family wave 2026-12 stack (`esp-idf-hal` 0.48, `esp-hal` 1.2.3); `stoker` changes in version only.
+The crates move to the family wave 2026-12 stack (`esp-idf-hal` 0.48, `esp-idf-sys` 0.39, `embuild` 0.33.7, `esp-hal` 1.2.3, ESP-IDF v6.1); `stoker` changes in version only.
 
 ### Migration
-- **Breaking:** `rustyfarian-esp-idf-power` requires `esp-idf-hal` 0.48 (`esp-idf-sys` 0.39, `embuild` 0.33.7 or newer); its constructors take `esp-idf-hal` pins and ADC peripherals, so the firmware moves to 0.48 with it.
-- Firmware on ESP-IDF v6 adds `--cfg espidf_picolibc` to the `rustflags` of its `*-espidf` target, next to `--cfg espidf_time64`; without it `esp-idf-sys` 0.39 stops with "The ESP-IDF is built with picolibc, but the `libc` crate is not". Cargo does not read this workspace's `.cargo/config.toml` for downstream users.
-- **Breaking:** `rustyfarian-esp-hal-power` pins `esp-hal = "=1.2.3"` (was `=1.2.2`); a firmware that pins `esp-hal` exactly moves its pin too.
+- **Breaking:** `rustyfarian-esp-idf-power` requires `esp-idf-hal` 0.48, whose pins and ADC peripherals its constructors take.
+- Firmware on ESP-IDF v6 adds `--cfg espidf_picolibc` to the `rustflags` of its `*-espidf` target, or `esp-idf-sys` 0.39 stops with "The ESP-IDF is built with picolibc, but the `libc` crate is not".
+- **Breaking:** `rustyfarian-esp-hal-power` pins `esp-hal = "=1.2.3"` (was `=1.2.2`).
 
 ### Fixed
-- ESP32: IDF firmware with `EspSleepManager` links again on ESP-IDF v6.1 (0.4.0 failed with an undefined `esp_sleep_config_gpio_isolate`); `isolate_gpio` is a no-op where ESP-IDF does not build that function (by default the ESP32 and ESP32-S2).
+- ESP32: IDF firmware with `EspSleepManager` links again on ESP-IDF v6.1 (0.4.0 failed with an undefined `esp_sleep_config_gpio_isolate`); `isolate_gpio` is a no-op where ESP-IDF does not build that function.
 
 ### Changed
-- The workspace declares the family wave `2026-12` (`[workspace.metadata.rustyfarian]`) and builds against its stack: `esp-idf-hal` 0.48, `esp-idf-sys` 0.39, `embuild` 0.33.7, `esp-hal` 1.2.3, ESP-IDF v6.1 with `espidf_time64` and `espidf_picolibc`.
-- `esp-idf-hal` 0.48 takes an RTC-capable pad off the RTC IO mux (`rtc_gpio_deinit`) whenever a `PinDriver` is created on the ESP32, S3 and C6; the deep-sleep hold and rejection paths were benched on 0.47 without that, and on the new stack only the ESP32-C3 retention check is re-run on hardware, the other boards are compile- and link-verified.
-- The ESP32 deep-sleep examples (`{hal,idf}_esp32_deep_sleep_gpio`) wake on GPIO 4 (Feather V2 A5), the family pogo button pin, instead of GPIO 25 (A1, now the 5V pogo); rewire the wake input, and keep external pulls off GPIO 4.
-- CI links the ESP32 IDF examples (`just ci-esp32`), and the release gate links every example on its chip (`just build-all-examples`).
-- On macOS the justfile requires `rustyfarian-cli` (the v0.1.0 release, `cargo install --git https://github.com/datenkollektiv/rustyfarian-cli --tag v0.1.0 --locked`, or `RUSTYFARIAN_CLI`) for the host target, the RAM-disk check, `just bench-list` and `just ramdisk`, which gains `prune [DAYS]`; `scripts/ramdisk.sh` and `scripts/ramdisk-mounted.sh` are removed, and `just doctor` reports the CLI. Other hosts and CI keep `scripts/host-target.sh` and need no CLI.
-- `just flash`, `flash-hal-<chip>`, `run`, `run-hal-<chip>`, `monitor`, `bench-build` and `bench-flash` run through `rustyfarian-cli` (`board flash`, `board build`, `board monitor --interactive`): `just flash` also takes `hal_*` names, espflash always gets `--chip`, so a board of another chip is refused, and `scripts/flash.sh` and `scripts/run-example.sh` are removed. `just build-example`, `build-example-hal-<chip>` and the CI recipes keep their scripts and commands.
-- `just bench-submit BOARD EXAMPLE` runs a check on a remote bench host (`rustyfarian-cli submit --wait`); URL, token and CA come from the environment or the git-ignored, SOPS-encrypted `shared-secrets/secrets.env` (`just secrets-edit`, `scripts/bench-remote-env.sh`); `bench.toml` gains an `image` command, `just bench-image NAME OUTPUT`, which writes the merged flash image through `rustyfarian-cli board save-image`.
-- `{hal,idf}_c3_rtc_retention` gain the bench variant `usb` (`NAME--usb`) for a USB-Serial-JTAG console: 6 s awake with the `RET` and `Action:` lines repeated at 3 s and 5 s (IDF through `esp_rom_printf`); the default builds are unchanged. The new bench board `c3-supermini` (the remote bench host's ESP32-C3 SuperMini) runs it as `c3-supermini/retention`, which passes remotely on both tiers.
-- The bench runner is pinned to rustyfarian-bench v0.9.0, which reads `bench/bench.local.toml`, and `cargo deny` ignores RUSTSEC-2026-0543 (`chrono` unmaintained, reached only through `esp-idf-sys`'s build-time `build-time` macro), per the family conventions.
+- `esp-idf-hal` 0.48 takes RTC-capable pads off the RTC IO mux when a `PinDriver` is created on the ESP32, S3 and C6; on the new stack only the ESP32-C3 retention check is re-run on hardware, the other boards are compile- and link-verified.
+- The ESP32 deep-sleep examples wake on GPIO 4 (Feather V2 A5), the family pogo button pin, instead of GPIO 25; rewire the wake input and keep external pulls off GPIO 4.
+- On macOS the justfile requires `rustyfarian-cli`, which runs flash, run, monitor, the bench recipes and the RAM disk; `scripts/flash.sh`, `run-example.sh`, `ramdisk.sh` and `ramdisk-mounted.sh` are removed, and CI and the release gate link every example on its chip.
+- Bench: `just bench-submit` runs a check on a remote bench host, `{hal,idf}_c3_rtc_retention` gain the `usb` variant for the new board `c3-supermini`, and the runner is pinned to rustyfarian-bench v0.9.0.
 
 ## [0.4.0] - 2026-11-16
 

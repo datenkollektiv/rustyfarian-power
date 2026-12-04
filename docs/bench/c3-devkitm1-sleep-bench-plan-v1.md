@@ -63,13 +63,15 @@ PIR or jumper: the HC-SR501 PIR for realistic wake timing (W1-W3, R1), or a jump
 
 Once per session:
 
-1. Flash the stimulus board: `ESPFLASH_PORT=<wroom-port> just flash-hal-esp32 hal_esp32_bench_stimulus`; on boot it prints `STIM ready v1`. With both boards attached, always set `ESPFLASH_PORT`, or espflash prompts or picks the wrong board.
+1. Flash the stimulus board: `ESPFLASH_PORT=<wroom-port> just flash-hal-esp32 hal_esp32_bench_stimulus`; on boot it prints `STIM ready v1`.
+   - With both boards attached, always set `ESPFLASH_PORT`, or espflash prompts or picks the wrong board.
 2. Check the ports: `just bench-c3 --reset-test` pulses the DUT reset once and confirms it boots from flash on a port independent of the WROOM.
 
 Per case:
 
 1. Flash the DUT with the case baked in: `BENCH_CASE=H1 ESPFLASH_PORT=/dev/cu.usbserial-210 just flash-hal-c3 hal_c3_sleep_bench esp32c3,unstable,examples,bench`.
-2. Run it: `just bench-c3 --case H1 --port /dev/cu.usbserial-210 --cycles 100`; `--case` must match the flashed `BENCH_CASE` (default cycles: 100 for W1-W3, H1, H3, H8; 10 for H2, H6, H7; 1 for H4; 1000 for H5; 20 for R1). At the end the script sends `ZZ` to tri-state the WROOM pins; send it by hand from a serial client if the run was interrupted.
+2. Run it: `just bench-c3 --case H1 --port /dev/cu.usbserial-210 --cycles 100`; `--case` must match the flashed `BENCH_CASE` (default cycles: 100 for W1-W3, H1, H3, H8; 10 for H2, H6, H7; 1 for H4; 1000 for H5; 20 for R1).
+   - At the end the script sends `ZZ` to tri-state the WROOM pins; send it by hand from a serial client if the run was interrupted.
 
 A hang is no log line within the expected state-change window plus 2 s; the script then pulses the DUT's RTS (reset), logs `result=hang` for that cycle, and aborts after 5 consecutive hangs.
 The summary prints verdict counts, hangs, panics, a cause histogram and the MANUAL items; exit codes are 0 pass, 1 fail, 2 infrastructure (ports, stimulus, wrong firmware).
