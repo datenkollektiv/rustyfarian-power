@@ -1,12 +1,12 @@
 # Bench — Adafruit ESP32 Feather V2
 
-Console on UART0 through the on-board USB bridge, so the port stays up through deep sleep.
-The wake checks use A5 (GPIO4), the pogo-set button pin (rustyfarian-ci `conventions/pogo.md`); A1 (GPIO25) is the 5V pogo, so keep jumpers off it.
-The jumper wire for `ext1-wake` goes from A5 (GPIO4) to **3V3**, never to 5V/USB; for `anylow` the same wire goes to **GND**.
-A5 carries no external pull resistor: an external pull-up keeps the default build awake, and a pull-down defeats the `anylow` pull-up.
-A B3F on the button pogo (A5 to GND) can replace the `anylow` wire.
-On a rig with a B3F on A5, don't press it during `ext1-wake`: the jumper puts 3V3 on the same pin; a 1 kΩ resistor as the jumper makes a press harmless.
-Meter and board must read the same net at the same moment: BAT and GND header pins with USB in, while the board prints (a pack metered unplugged rests about 150 mV lower).
+- Console on UART0 through the on-board USB bridge, so the port stays up through deep sleep.
+- The wake checks use A5 (GPIO4), the pogo-set button pin (rustyfarian-ci `conventions/pogo.md`); A1 (GPIO25) is the 5V pogo, so keep jumpers off it.
+- The jumper wire for `ext1-wake` goes from A5 (GPIO4) to **3V3**, never to 5V/USB; for `anylow` the same wire goes to **GND**.
+- A5 carries no external pull resistor: an external pull-up keeps the default build awake, and a pull-down defeats the `anylow` pull-up.
+- A B3F on the button pogo (A5 to GND) can replace the `anylow` wire.
+- On a rig with a B3F on A5, don't press it during `ext1-wake`: the jumper puts 3V3 on the same pin; a 1 kΩ resistor as the jumper makes a press harmless.
+- Meter and board must read the same net at the same moment: BAT and GND header pins with USB in, while the board prints (a pack metered unplugged rests about 150 mV lower).
 
 | Check          | Examples                                   | Wiring                              | A pass proves                                                                  |
 |:---------------|:-------------------------------------------|:------------------------------------|:-------------------------------------------------------------------------------|

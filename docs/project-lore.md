@@ -8,8 +8,10 @@ Refer to `AGENTS.md` and the `/project-lore` skill for recording guidelines.
 
 ## Build & Validation
 
-- On macOS the justfile requires `rustyfarian-cli` at load time (`require()` in `host_target` and `ramdisk_mounted`), so every recipe stops with "could not find executable" without it (`just --list` still works, it evaluates no assignments); a soft fallback would silently build off the RAM disk. Other OSes (GitHub runners, `act`) take the `os()` branch with `scripts/host-target.sh` and no RAM disk, because the CLI has no release binaries yet.
-- esp-idf-sys reruns its build script (30–50 s) whenever `ESP_IDF_SYS_ROOT_CRATE` changes, and `rustyfarian-cli` always sets it to the package; `scripts/build-example.sh` sets the same value, so script builds (CI, `ensure-bootloader`) and CLI builds (`flash`, `bench-build`) stay up to date for each other. The variable does not change the `esp-idf-sys-<hash>` directory, so there is still one bootloader per target.
+- On macOS the justfile requires `rustyfarian-cli` at load time (`require()` in `host_target` and `ramdisk_mounted`), so every recipe stops with "could not find executable" without it (`just --list` still works, it evaluates no assignments); a soft fallback would silently build off the RAM disk.
+- Other OSes (GitHub runners, `act`) take the `os()` branch with `scripts/host-target.sh` and no RAM disk, because the CLI has no release binaries yet.
+- esp-idf-sys reruns its build script (30–50 s) whenever `ESP_IDF_SYS_ROOT_CRATE` changes, and `rustyfarian-cli` always sets it to the package; `scripts/build-example.sh` sets the same value, so script builds (CI, `ensure-bootloader`) and CLI builds (`flash`, `bench-build`) stay up to date for each other.
+- `ESP_IDF_SYS_ROOT_CRATE` does not change the `esp-idf-sys-<hash>` directory, so there is still one bootloader per target.
 - With no `deny.toml`, `cargo-deny` defaults to an empty licence allow-list and rejects every crate, even MIT and Apache-2.0; keep a `[licenses].allow` list in `deny.toml`.
 - The `multiple-versions = "warn"` duplicate-crate warnings from the `embuild`/`esp-idf-sys` tree are expected and harmless.
 - `esp-idf-sys` 0.39 const-asserts the libc flavour and stops with "The ESP-IDF is built with picolibc, but the `libc` crate is not" on ESP-IDF v6 (picolibc by default); every `*-espidf` target needs `--cfg espidf_picolibc` in its `rustflags` next to `espidf_time64`, and a firmware that sets `CONFIG_LIBC_NEWLIB=y` must leave the flag out, because the assert fails in that direction too.

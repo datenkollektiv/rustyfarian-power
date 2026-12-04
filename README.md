@@ -158,7 +158,6 @@ First-time setup:
 
 ```shell
 just setup-toolchain
-just setup-cargo-config
 ```
 
 ## Development

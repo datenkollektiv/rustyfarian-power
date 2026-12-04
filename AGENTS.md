@@ -10,7 +10,8 @@ It is built for low-power firmware loops: read battery state, decide whether to 
 
 ## Architecture
 
-Three-crate Cargo workspace (`members = ["crates/*"]`, `default-members` excludes the esp-hal tier), split by **crate boundaries** — not feature flags. The pure/hardware separation is what lets the core build and test on the host with no ESP toolchain.
+Three-crate Cargo workspace (`members = ["crates/*"]`, `default-members` excludes the esp-hal tier), split by **crate boundaries** — not feature flags.
+The pure/hardware separation is what lets the core build and test on the host with no ESP toolchain.
 
 **`crates/stoker`** — platform-agnostic core, host-buildable, `#![no_std]` and allocation-free; depends on `critical-section` (the firmware must link exactly one provider, ADR-003 point 5) and `embedded-hal` 1.0:
 - `lib.rs` — `BatteryMonitor` trait, `PowerSource`, `BatteryStatus`, `NoopBatteryMonitor`, `average_mv()`
@@ -37,11 +38,14 @@ Three-crate Cargo workspace (`members = ["crates/*"]`, `default-members` exclude
 - `gate.rs`, `reset.rs`, `retain.rs`, `clock.rs` — `HeltecV3Vext`, reset reason, RTC retention cell, RTC clock
 - Contract decisions for both sleep tiers live in `docs/adr/001-hal-neutral-sleep-contract.md`.
 
-Every hardware concern is behind a trait, and every trait ships a `Noop*` mock for host tests. Business logic lives in `stoker` at the lowest fitting rung of the ADR-004 ladder (pure fns, generic `embedded-hal` drivers, sans-IO machines) — hardware-independent and unit-tested.
+Every hardware concern is behind a trait, and every trait ships a `Noop*` mock for host tests.
+Business logic lives in `stoker` at the lowest fitting rung of the ADR-004 ladder (pure fns, generic `embedded-hal` drivers, sans-IO machines) — hardware-independent and unit-tested.
 
 ## Development Workflow
 
-Requires the Espressif `esp` Rust toolchain (installed via `espup`, then `source ~/export-esp.sh`); ESP-IDF is pinned to v6.1. The workspace defaults to the `xtensa-esp32s3-espidf` target via `.cargo/config.toml`, so host recipes pass `--target` explicitly and scope to `-p stoker`. Use `just` for all operations.
+Requires the Espressif `esp` Rust toolchain (installed via `espup`, then `source ~/export-esp.sh`); ESP-IDF is pinned to v6.1.
+The workspace defaults to the `xtensa-esp32s3-espidf` target via `.cargo/config.toml`, so host recipes pass `--target` explicitly and scope to `-p stoker`.
+Use `just` for all operations.
 The main recipes are:
 
 | Recipe | Purpose |
@@ -63,30 +67,39 @@ The main recipes are:
 | `just run-hal-s3 <name>` | Build and flash an esp-hal S3 example |
 | `just bench <board> [check]` | Guided on-device check via rustyfarian-bench v0.5.0 (see `bench/README.md`) |
 
-Run `just` with no arguments to list all recipes. Building the ESP32 (Feather V2) target additionally requires the `MCU=esp32` env var (esp-idf-sys reads it). ESP-IDF and esp-hal builds are isolated under `target/idf` and `target/hal`; an optional macOS RAM disk at `/Volumes/RustBuilds` speeds incremental builds.
+Run `just` with no arguments to list all recipes.
+Building the ESP32 (Feather V2) target additionally requires the `MCU=esp32` env var (esp-idf-sys reads it).
+ESP-IDF and esp-hal builds are isolated under `target/idf` and `target/hal`; an optional macOS RAM disk at `/Volumes/RustBuilds` speeds incremental builds.
 
 ## Key Conventions
 
-**Crate boundary is the host/hardware line.** Anything host-compilable goes in `stoker`; anything touching `esp-idf-hal`/`esp-idf-sys` goes in `rustyfarian-esp-idf-power`. Keeping logic in `stoker` is what makes `just test` work toolchain-free.
+**Crate boundary is the host/hardware line.** Anything host-compilable goes in `stoker`; anything touching `esp-idf-hal`/`esp-idf-sys` goes in `rustyfarian-esp-idf-power`.
+Keeping logic in `stoker` is what makes `just test` work toolchain-free.
 
-**Trait-first:** All hardware reads sit behind a trait; supporting a new board means implementing the trait, not editing logic. Follow the `Noop*` mock pattern for any new trait.
+**Trait-first:** All hardware reads sit behind a trait; supporting a new board means implementing the trait, not editing logic.
+Follow the `Noop*` mock pattern for any new trait.
 
-**Board presets:** Start from `BatteryConfig::heltec_v3()` or `adafruit_feather_v2()` — each encodes a calibrated divider ratio and ADC setup. `heltec_v3`'s `divider_ratio` (5.05) is metered on hardware, not the textbook 4.9; recalibrate against a meter with the pack connected (`bench/s3-heltec/battery-calib.toml`).
+**Board presets:** Start from `BatteryConfig::heltec_v3()` or `adafruit_feather_v2()` — each encodes a calibrated divider ratio and ADC setup.
+`heltec_v3`'s `divider_ratio` (5.05) is metered on hardware, not the textbook 4.9; recalibrate against a meter with the pack connected (`bench/s3-heltec/battery-calib.toml`).
 
-**Error handling:** `stoker` returns typed `core::error::Error` enums (`SleepError`); `rustyfarian-esp-idf-power` returns `EspError` / `EspSleepError` (`anyhow` only in examples); no `.unwrap()` outside tests. Log via `log::info!/warn!/error!`.
+**Error handling:** `stoker` returns typed `core::error::Error` enums (`SleepError`); `rustyfarian-esp-idf-power` returns `EspError` / `EspSleepError` (`anyhow` only in examples); no `.unwrap()` outside tests.
+Log via `log::info!/warn!/error!`.
 
 **`is_sufficient` fallback:** `BatteryStatus::is_sufficient()` intentionally returns `true` for `External` and `Unknown` — never block operations when battery state is unclear.
 
-**`EspWakeCauseSource` is a unit struct:** `EspWakeCauseSource.last_wake_cause()` is constructor + call in one expression. Read it early in `main()`, before peripheral init.
+**`EspWakeCauseSource` is a unit struct:** `EspWakeCauseSource.last_wake_cause()` is constructor + call in one expression.
+Read it early in `main()`, before peripheral init.
 
 **Docs:** one sentence per line (keeps diffs clean); use ` ```shell ` fences and keep comments out of code snippets.
 
 ## Coding Principles
 
-- **State assumptions** before starting. If a task has multiple valid interpretations, present them rather than picking silently.
-- **Simplicity first.** Minimum code that solves the problem. No features beyond what was asked. No abstractions for single-use code. No error handling for impossible scenarios.
-- **Surgical changes.** Touch only what the task requires. Do not improve adjacent code, comments, or formatting. Every changed line should trace directly to the user's request.
-- When your changes create orphans (unused imports, variables, functions), remove them. Do not remove pre-existing dead code unless asked.
+- **State assumptions** before starting; if a task has multiple valid interpretations, present them rather than picking silently.
+- **Simplicity first:** minimum code that solves the problem, no features beyond what was asked, no abstractions for single-use code, no error handling for impossible scenarios.
+- **Surgical changes:** touch only what the task requires, so every changed line traces directly to the user's request.
+- Do not improve adjacent code, comments, or formatting.
+- When your changes create orphans (unused imports, variables, functions), remove them.
+- Do not remove pre-existing dead code unless asked.
 - **Recorded knowledge is load-bearing — verify before acting on it.** Lore, insights and comments are point-in-time facts; confirm them against the current code first.
 
 ## Important Files
